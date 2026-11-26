@@ -756,21 +756,30 @@
     }
 
     /**
+     * A connector's two ends, in the direction it is drawn — `reversed` is the one thing that says which end
+     * is which, so the infobox's header and the line's own endpoints read it here rather than each deciding
+     * for themselves.
+     */
+    function umlLinkOrder(link) {
+        return link.reversed
+            ? { from: link.target, to: link.source }
+            : { from: link.source, to: link.target };
+    }
+
+    /**
      * The rows a connector's infobox prints: the two sub-domains it joins, then one line per collaboration
      * it stands for (see {@link appendUmlLinkInfo}).  The header names the ends because the same list of
      * class names would read very differently between two other sub-domains.
      */
     function umlLinkInfoRows(link) {
-        var from = umlLinkEndName(link.reversed ? link.target : link.source);
-        var to = umlLinkEndName(link.reversed ? link.source : link.target);
-        return [from + ' \u2192 ' + to].concat(link.members);
+        var ends = umlLinkOrder(link);
+        return [umlLinkEndName(ends.from) + ' \u2192 ' + umlLinkEndName(ends.to)].concat(link.members);
     }
 
     /** The two ends of a connector, as the points where its straight line leaves each box. */
     function umlLinkEnds(link) {
-        var a = link.reversed ? link.target : link.source;
-        var b = link.reversed ? link.source : link.target;
-        return { from: umlEdgePoint(a, b), to: umlEdgePoint(b, a) };
+        var ends = umlLinkOrder(link);
+        return { from: umlEdgePoint(ends.from, ends.to), to: umlEdgePoint(ends.to, ends.from) };
     }
 
     /**

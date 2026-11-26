@@ -163,6 +163,18 @@ public final class UmlDiagramLayout {
         public record Content(String name, String objectType, Long candidateId) {
         }
 
+        /**
+         * <b>No list is ever null.</b>  {@code attributes}, {@code methods} and {@code contents} take a
+         * missing list as none, in one place — the same policy {@link Link} applies to {@code members} — so
+         * nothing downstream has to guard: the box height, the width it is built to and the JSON writer all
+         * read a list, and a caller with nothing to list says so by passing nothing.
+         */
+        public Node {
+            attributes = attributes == null ? List.of() : attributes;
+            methods = methods == null ? List.of() : methods;
+            contents = contents == null ? List.of() : contents;
+        }
+
         /** A box with no members, no archetype, no row behind it and no contents — a class drawn empty. */
         public Node(final String id, final String name, final String group) {
             this(id, name, group, List.of(), List.of(), null, null, null, null, List.of());
@@ -337,11 +349,24 @@ public final class UmlDiagramLayout {
      * the places the grid put them — which is why the row height is the tallest box <em>in that row</em>
      * rather than a constant: a box with members is several times the height of one without, and a fixed
      * step would seed them overlapping.</p>
+     *
+     * <p>One band at a time is filled by {@link Band}, which is where the inheritance layering lives; this
+     * method owns the pen that carries {@code y} from one band to the next.</p>
      */
     private static Map<String, Box> place(final List<Node> nodes, final List<Edge> edges,
                                           final Function<String, String> nameOf) {
         final int columns = columnsFor(distinctIds(nodes).size());
-        final Map<String, Slot> slots = slots(nodes, edges, widths(nodes, nameOf), columns);
+        final Map<String, Double> widths = widths(nodes, nameOf);
+        final Map<String, Slot> slots = new LinkedHashMap<>();
+        double y = 0;
+        boolean first = true;
+        for (final List<Node> band : bands(nodes)) {
+            if (!first) {
+                y += BOX_H + ROW_GAP;           // one empty row, so the bands read apart
+            }
+            first = false;
+            y = new Band(band, edges, columns).fill(widths, y, slots);
+        }
         final double[] offsets = columnOffsets(slots, columns);
         final Map<String, Box> boxes = new LinkedHashMap<>();
         for (final Map.Entry<String, Slot> entry : slots.entrySet()) {
@@ -374,22 +399,6 @@ public final class UmlDiagramLayout {
         return offsets;
     }
 
-    /** Fills every band in turn, one empty row apart, and returns each box's slot in the order placed. */
-    private static Map<String, Slot> slots(final List<Node> nodes, final List<Edge> edges,
-                                           final Map<String, Double> widths, final int columns) {
-        final Map<String, Slot> slots = new LinkedHashMap<>();
-        double y = 0;
-        boolean first = true;
-        for (final List<Node> band : bands(nodes)) {
-            if (!first) {
-                y += BOX_H + ROW_GAP;           // one empty row, so the bands read apart
-            }
-            first = false;
-            y = placeBand(band, edges, widths, columns, y, slots);
-        }
-        return slots;
-    }
-
     /**
      * The bands, in the order given: a maximal run of one group is a band, and an id that has already been
      * seen is dropped — the same id twice is <em>one</em> box, as PlantUML draws two classes of the same
@@ -400,7 +409,7 @@ public final class UmlDiagramLayout {
         final Set<String> seen = new LinkedHashSet<>();
         String group = null;
         for (final Node node : nodes) {
-            if (node == null || node.id() == null || !seen.add(node.id())) {
+            if (!identified(node) || !seen.add(node.id())) {
                 continue;
             }
             final String actual = node.group() == null ? "" : node.group();
@@ -414,98 +423,126 @@ public final class UmlDiagramLayout {
     }
 
     /**
-     * Fills one band in rows of inheritance depth and returns the top edge below it.
+     * One band, as it is laid out: its boxes, their inheritance depths within it, the super-classes among
+     * them, and the columns taken so far.
      *
-     * <p>Depth 0 is the band's first row — the classes that nothing else in the band is a sub-class of —
-     * then the classes one below those, and so on, so a super-class is seeded <em>above</em> the classes
-     * that inherit from it.  A row holds {@code columns} boxes and then wraps, and it is closed when the
-     * depth's boxes run out, however much the wrap left it half-filled.</p>
+     * <p>Five things decide where a box goes — the depth of the row it belongs to, its super-classes, the
+     * column each box has already taken, the columns taken in the row being filled, and how many columns
+     * there are — and they travel together through every decision.  One object rather than five arguments
+     * threaded through two methods; it is also what remembers a box's column, which is what puts a
+     * sub-class directly under its super-class.</p>
      *
-     * <p><b>A sub-class takes its super-class's column</b> (see {@link #columnFor}), so a hierarchy reads
-     * top-down <em>in one column</em>: the is-a connector between the two boxes is then a short vertical line
-     * inside that column, crossing nothing — where filling the row in the band's own order put the sub-class
-     * wherever its index happened to fall, often several columns away, and the connector ran diagonally
-     * across the boxes between them.</p>
+     * <p>A band is a sub-domain and is filled on its own: only the is-a edges with <em>both</em> ends in it
+     * can order its rows (see {@link #depthsOf}).</p>
      */
-    private static double placeBand(final List<Node> band, final List<Edge> edges,
-                                    final Map<String, Double> widths, final int columns,
-                                    double y, final Map<String, Slot> slots) {
-        final Map<String, Integer> depth = depthsOf(band, edges);
-        final Map<String, List<String>> supers = supersInBand(band, edges);
-        final Map<String, Integer> columnOf = new LinkedHashMap<>();
-        final int deepest = depth.values().stream().mapToInt(Integer::intValue).max().orElse(0);
-        for (int at = 0; at <= deepest; at++) {
-            final Set<Integer> used = new LinkedHashSet<>();    // the columns taken in the row being filled
-            double rowHeight = 0;
-            for (final Node node : band) {
-                if (depth.get(node.id()) != at) {
-                    continue;                   // it belongs to another row
-                }
-                int column = columnFor(node, depth, supers, columnOf, used, at, columns);
-                if (column < 0) {               // this row is full: wrap and start a fresh one
-                    y += rowHeight + ROW_GAP;
-                    rowHeight = 0;
-                    used.clear();
-                    column = columnFor(node, depth, supers, columnOf, used, at, columns);
-                }
-                final double height = heightOf(node);
-                slots.put(node.id(), new Slot(column, y, widths.get(node.id()), height));
-                columnOf.put(node.id(), column);
-                used.add(column);
-                rowHeight = Math.max(rowHeight, height);
-            }
-            y += rowHeight + ROW_GAP;           // close the row this depth ends in
-        }
-        return y;
-    }
+    private static final class Band {
 
-    /**
-     * The column a box goes in: the column of a super-class that is <em>already placed in this band</em> and
-     * whose column is still free in this row — which is what puts a sub-class directly under its super-class
-     * — else the first free column, so the grid stays compact.
-     *
-     * <p>A super-class is always in a row above (the depth is the longest path from a root), so it is placed
-     * before its sub-classes are, and a cycle — where there is no row above — has already been flattened to
-     * one row by {@link #depthsOf}, leaving every box with no placed super-class.  The choice is a pure
-     * function of the band and the columns taken so far, so the seed stays reproducible.</p>
-     *
-     * @return the column, or {@code -1} when the row has no free one left, so the caller can wrap
-     */
-    private static int columnFor(final Node node, final Map<String, Integer> depth,
-                                 final Map<String, List<String>> supers,
-                                 final Map<String, Integer> columnOf, final Set<Integer> used,
-                                 final int at, final int columns) {
-        for (final String parent : supers.getOrDefault(node.id(), List.of())) {
-            final Integer column = columnOf.get(parent);
-            if (column != null && depth.getOrDefault(parent, at) < at && !used.contains(column)) {
-                return column;
-            }
+        /** The band's boxes, in the order given — the order the grid fills them in. */
+        private final List<Node> nodes;
+
+        /** Each box's inheritance depth in this band. */
+        private final Map<String, Integer> depth;
+
+        /** Each box's super-classes <em>within this band</em>, keyed by the sub-class. */
+        private final Map<String, List<String>> supers;
+
+        /** The column each box was placed in, so a sub-class can follow its super-class. */
+        private final Map<String, Integer> columnOf = new LinkedHashMap<>();
+
+        /** The grid's column count — a row holds this many boxes and then wraps. */
+        private final int columns;
+
+        Band(final List<Node> nodes, final List<Edge> edges, final int columns) {
+            this.nodes = nodes;
+            this.depth = depthsOf(nodes, edges);
+            this.supers = supersInBand(nodes, edges);
+            this.columns = columns;
         }
-        for (int column = 0; column < columns; column++) {
-            if (!used.contains(column)) {
-                return column;
+
+        /**
+         * Fills the band's rows into {@code slots}, starting at {@code y0}, and returns the top edge below
+         * the band.
+         *
+         * <p>Depth 0 is the band's first row — the classes that nothing else in the band is a sub-class of —
+         * then the classes one below those, and so on, so a super-class is seeded <em>above</em> the classes
+         * that inherit from it.  A row holds {@code columns} boxes and then wraps, and it is closed when the
+         * depth's boxes run out, however much the wrap left it half-filled.</p>
+         *
+         * <p><b>A sub-class takes its super-class's column</b> (see {@link #columnFor}), so a hierarchy reads
+         * top-down <em>in one column</em>: the is-a connector between the two boxes is then a short vertical
+         * line inside that column, crossing nothing — where filling the row in the band's own order put the
+         * sub-class wherever its index happened to fall, often several columns away, and the connector ran
+         * diagonally across the boxes between them.</p>
+         */
+        double fill(final Map<String, Double> widths, final double y0, final Map<String, Slot> slots) {
+            double y = y0;
+            for (int at = 0; at <= deepest(); at++) {
+                final Set<Integer> used = new LinkedHashSet<>();    // the columns taken in the row being filled
+                double rowHeight = 0;
+                for (final Node node : nodes) {
+                    if (depth.get(node.id()) != at) {
+                        continue;                   // it belongs to another row
+                    }
+                    int column = columnFor(node, used, at);
+                    if (column < 0) {               // this row is full: wrap and start a fresh one
+                        y += rowHeight + ROW_GAP;
+                        rowHeight = 0;
+                        used.clear();
+                        column = columnFor(node, used, at);
+                    }
+                    final double height = heightOf(node);
+                    slots.put(node.id(), new Slot(column, y, widths.get(node.id()), height));
+                    columnOf.put(node.id(), column);
+                    used.add(column);
+                    rowHeight = Math.max(rowHeight, height);
+                }
+                y += rowHeight + ROW_GAP;           // close the row this depth ends in
             }
+            return y;
         }
-        return -1;
+
+        /** The band's deepest row, so the caller can fill one row per depth. */
+        private int deepest() {
+            return depth.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        }
+
+        /**
+         * The column a box goes in: the column of a super-class that is <em>already placed in this band</em>
+         * and whose column is still free in this row — which is what puts a sub-class directly under its
+         * super-class — else the first free column, so the grid stays compact.
+         *
+         * <p>A super-class is always in a row above (the depth is the longest path from a root), so it is
+         * placed before its sub-classes are, and a cycle — where there is no row above — has already been
+         * flattened to one row by {@link #depthsOf}, leaving every box with no placed super-class.  The
+         * choice is a pure function of the band and the columns taken so far, so the seed stays
+         * reproducible.</p>
+         *
+         * @return the column, or {@code -1} when the row has no free one left, so the caller can wrap
+         */
+        private int columnFor(final Node node, final Set<Integer> used, final int at) {
+            for (final String parent : supers.getOrDefault(node.id(), List.of())) {
+                final Integer column = columnOf.get(parent);
+                if (column != null && depth.getOrDefault(parent, at) < at && !used.contains(column)) {
+                    return column;
+                }
+            }
+            for (int column = 0; column < columns; column++) {
+                if (!used.contains(column)) {
+                    return column;
+                }
+            }
+            return -1;
+        }
     }
 
     /** Each box's super-classes <em>within its band</em>, keyed by the sub-class — see {@link #depthsOf}. */
     private static Map<String, List<String>> supersInBand(final List<Node> band, final List<Edge> edges) {
-        final Set<String> ids = idsOf(band);
+        final Set<String> ids = distinctIds(band);
         final Map<String, List<String>> supers = new LinkedHashMap<>();
         for (final Edge edge : isAEdgesIn(ids, edges)) {
             supers.computeIfAbsent(edge.target(), key -> new ArrayList<>()).add(edge.source());
         }
         return supers;
-    }
-
-    /** The ids of the boxes in one band, in the order given — a duplicate id is one box. */
-    private static Set<String> idsOf(final List<Node> band) {
-        final Set<String> ids = new LinkedHashSet<>();
-        for (final Node node : band) {
-            ids.add(node.id());
-        }
-        return ids;
     }
 
     /** The is-a edges with <em>both</em> ends in this band — the only ones that can order its rows. */
@@ -536,7 +573,7 @@ public final class UmlDiagramLayout {
      * thing a circle can sensibly produce.</p>
      */
     private static Map<String, Integer> depthsOf(final List<Node> band, final List<Edge> edges) {
-        final Set<String> ids = idsOf(band);
+        final Set<String> ids = distinctIds(band);
         final List<Edge> isA = isAEdgesIn(ids, edges);
         final Map<String, Integer> depth = new LinkedHashMap<>();
         for (final String id : ids) {
@@ -587,7 +624,7 @@ public final class UmlDiagramLayout {
 
     /** A member compartment's height — its padding plus one line per member — see {@link #heightOf}. */
     private static double compartmentHeight(final List<String> lines) {
-        return COMPARTMENT_PAD + (lines == null ? 0 : lines.size() * MEMBER_LINE_H);
+        return COMPARTMENT_PAD + lines.size() * MEMBER_LINE_H;
     }
 
     /**
@@ -604,7 +641,7 @@ public final class UmlDiagramLayout {
     private static Map<String, Double> widths(final List<Node> nodes, final Function<String, String> nameOf) {
         final Map<String, Double> widths = new LinkedHashMap<>();
         for (final Node node : nodes) {
-            if (node != null && node.id() != null) {
+            if (identified(node)) {
                 widths.putIfAbsent(node.id(), widestLineOf(node, nameOf.apply(node.id())));
             }
         }
@@ -621,9 +658,6 @@ public final class UmlDiagramLayout {
 
     /** The widest line of one compartment, with the padding the client keeps inside a box around a line. */
     private static double widestMemberLine(final List<String> lines) {
-        if (lines == null) {
-            return 0;
-        }
         double widest = 0;
         for (final String line : lines) {
             widest = Math.max(widest, LabelMetrics.estimatedMemberWidth(line) + LabelMetrics.MEMBER_WIDTH_PADDING);
@@ -639,22 +673,33 @@ public final class UmlDiagramLayout {
         return Math.max(1, (int) Math.ceil(Math.sqrt(nodeCount)));
     }
 
-    /** The ids that will actually get a box, in first-appearance order. */
-    private static List<String> distinctIds(final List<Node> nodes) {
-        final LinkedHashSet<String> ids = new LinkedHashSet<>();
+    /**
+     * Whether a node is one this class can draw: it exists, and it has an id a link can refer to.  A node
+     * without one is dropped rather than drawn — nothing could point at it.
+     */
+    private static boolean identified(final Node node) {
+        return node != null && node.id() != null;
+    }
+
+    /**
+     * The ids that will actually get a box, in first-appearance order — a duplicate id is <em>one</em> box,
+     * as PlantUML draws two classes of the same name.
+     */
+    private static Set<String> distinctIds(final List<Node> nodes) {
+        final Set<String> ids = new LinkedHashSet<>();
         for (final Node node : nodes) {
-            if (node != null && node.id() != null) {
+            if (identified(node)) {
                 ids.add(node.id());
             }
         }
-        return new ArrayList<>(ids);
+        return ids;
     }
 
     /** The label a box draws, keyed by id — the first name given for an id wins. */
     private static Function<String, String> nameOf(final List<Node> nodes) {
         final Map<String, String> names = new LinkedHashMap<>();
         for (final Node node : nodes) {
-            if (node != null && node.id() != null) {
+            if (identified(node)) {
                 names.putIfAbsent(node.id(), node.name() == null ? node.id() : node.name());
             }
         }
@@ -671,8 +716,7 @@ public final class UmlDiagramLayout {
         for (final Node node : nodes) {
             if (node != null && node.id() != null) {
                 details.putIfAbsent(node.id(), new DiagramJsonWriter.NodeDetail(
-                        node.attributes() == null ? List.of() : node.attributes(),
-                        node.methods() == null ? List.of() : node.methods(),
+                        node.attributes(), node.methods(),
                         node.archetype(), node.color(), false,
                         node.objectType(), node.candidateId(),
                         contentsOf(node)));
@@ -684,11 +728,13 @@ public final class UmlDiagramLayout {
     /**
      * A box's content lines, in the writer's own record — empty for a box that lists none (every class
      * box), so the writer emits the key only where there is something to say.
+     *
+     * <p>A line the caller left {@code null}, or one with no name, is dropped — a package body can draw
+     * neither.  The list itself is never {@code null} (see {@link Node}), so that is the only guard here.</p>
      */
     private static List<DiagramJsonWriter.ContentLine> contentsOf(final Node node) {
         final List<DiagramJsonWriter.ContentLine> lines = new ArrayList<>();
-        for (final Node.Content content : node.contents() == null
-                ? List.<Node.Content>of() : node.contents()) {
+        for (final Node.Content content : node.contents()) {
             if (content != null && content.name() != null) {
                 lines.add(new DiagramJsonWriter.ContentLine(content.name(), content.objectType(),
                         content.candidateId()));

@@ -257,70 +257,130 @@ class ClassDiagram {
     )
 
     private fun overviewOf(dm: DomainModel): Overview {
-        val included = ModelContent.includedClasses(dm)
-        val inModel = included.toSet()
+        val counts = OverviewCounts(ModelContent.includedClasses(dm))
+        for (asc in ModelContent.materialCollaborations(dm)) {
+            counts.add(asc)
+        }
+        return counts.overview()
+    }
+
+    /**
+     * The overview as it is counted: which sub-domain each class belongs to, how many collaborations leave
+     * one sub-domain for another, the classes that take part in them, and the line each collaboration reads
+     * as.
+     *
+     * <p>Its own class because the four answers are built in <em>one</em> pass over the model's
+     * collaborations, and the accumulators are what a reader of [overviewOf] would otherwise have to hold in
+     * their head at once.  That pass is also the only place a collaboration's own row is in hand, which is
+     * what lets a line name its ends from the rows themselves rather than from the two labels the edge is
+     * keyed by — and counting an edge and explaining it in one pass is what keeps a count and the list of
+     * what it counts from disagreeing.</p>
+     *
+     * <p>An `inner` class only so it can read the outer class's helpers ([endsWithin], [UNASSIGNED]); it
+     * holds no state of its own beyond the count.</p>
+     */
+    private inner class OverviewCounts(included: List<ClassCdd>) {
+
+        private val inModel = included.toSet()
 
         // Node label -> its position, in first-appearance order, so the diagram is deterministic.
-        val nodeIndex = LinkedHashMap<String, Int>()
-        for (cls in included) {
-            val label = labelOf(cls)
-            if (!nodeIndex.containsKey(label)) {
-                nodeIndex[label] = nodeIndex.size
-            }
-        }
+        private val nodeIndex = LinkedHashMap<String, Int>()
 
         // Undirected edge (an association has no direction in the model) -> how many it stands for.
         // The pair is ordered by node position, so an edge is always drawn from the earlier node.
-        // The same pass records each node's *outward* classes: a class on one end of a relation that
-        // leaves its sub-domain is one of the classes the reader has to know about, and a class that
-        // relates only to its own neighbours says nothing about how the packages fit together.
-        val edges = LinkedHashMap<Pair<String, String>, Int>()
-        val outwardClasses = LinkedHashMap<String, LinkedHashMap<String, ClassCdd>>()
+        private val edges = LinkedHashMap<Pair<String, String>, Int>()
+
+        // Node label -> the classes of that sub-domain that take part in a relation leaving it, keyed by
+        // class name so a class that reaches out along two relations is listed once.
+        private val outwardClasses = LinkedHashMap<String, LinkedHashMap<String, ClassCdd>>()
+
         // Undirected edge -> what the count on that edge stands for, one line per collaboration counted.
         // A reader who sees "7" between two packages cannot tell which seven relations it means; this is
         // the list the connector's infobox prints, built in the same pass as the count so the two agree.
-        val collaborationLines = LinkedHashMap<Pair<String, String>, MutableList<String>>()
-        for (asc in ModelContent.materialCollaborations(dm)) {
-            val (source, target) = endsWithin(asc, inModel) ?: continue
+        private val collaborationLines = LinkedHashMap<Pair<String, String>, MutableList<String>>()
+
+        init {
+            for (cls in included) {
+                val label = labelOf(cls)
+                if (!nodeIndex.containsKey(label)) {
+                    nodeIndex[label] = nodeIndex.size
+                }
+            }
+        }
+
+        /**
+         * Counts one collaboration, unless it stays inside one sub-domain — then it belongs to that
+         * sub-domain's own diagram, not to the overview — or has an end the diagram does not draw.
+         */
+        fun add(asc: CollaboratorCdd) {
+            val (source, target) = endsWithin(asc, inModel) ?: return
             val from = labelOf(source)
             val to = labelOf(target)
-            if (from == to) continue
+            if (from == to) return
             val key = if (nodeIndex.getValue(from) <= nodeIndex.getValue(to)) from to to else to to from
             edges.merge(key, 1) { a, b -> a + b }
             // The same key the count is filed under, so the line and its explanation are one pass and
             // cannot drift apart.  The list is built here rather than derived later because only here is
             // the collaboration's own row (`asc`) in hand.
             collaborationLines.getOrPut(key) { mutableListOf() } += collaborationLine(asc, source, target)
-            addOutwardClass(outwardClasses, from, source)
-            addOutwardClass(outwardClasses, to, target)
+            addOutwardClass(from, source)
+            addOutwardClass(to, target)
         }
 
-        // Sorted, so the list a package draws does not follow the model's collaboration order.
-        val outwardClassList = LinkedHashMap<String, List<ClassCdd>>()
-        for ((label, rows) in outwardClasses) {
-            outwardClassList[label] = rows.values.sortedBy { it.candidateName }
+        /** The counted overview, its lists sorted — see [overviewOf] for what each one is. */
+        fun overview(): Overview {
+            // Sorted, so the list a package draws does not follow the model's collaboration order.
+            val outwardClassList = LinkedHashMap<String, List<ClassCdd>>()
+            for ((label, rows) in outwardClasses) {
+                outwardClassList[label] = rows.values.sortedBy { it.candidateName }
+            }
+            // Sorted too, for the same reason: the order the model happens to list its collaborations in
+            // is not something the reader can see, and an infobox that reorders between runs reads as a bug.
+            val collaborationLineList = LinkedHashMap<Pair<String, String>, List<String>>()
+            for ((key, lines) in collaborationLines) {
+                collaborationLineList[key] = lines.sorted()
+            }
+            return Overview(nodeIndex, edges, outwardClassList, collaborationLineList)
         }
-        // Sorted too, for the same reason: the order the model happens to list its collaborations in is
-        // not something the reader can see, and an infobox that reorders between runs reads as a bug.
-        val collaborationLineList = LinkedHashMap<Pair<String, String>, List<String>>()
-        for ((key, lines) in collaborationLines) {
-            collaborationLineList[key] = lines.sorted()
-        }
-        return Overview(nodeIndex, edges, outwardClassList, collaborationLineList)
-    }
 
-    /**
-     * Records that {@code cls} is one of {@code node}'s outward classes; a nameless class is skipped, and
-     * a class that reaches out along two relations is recorded once.
-     */
-    private fun addOutwardClass(
-        outwardClasses: MutableMap<String, LinkedHashMap<String, ClassCdd>>,
-        node: String,
-        cls: ClassCdd,
-    ) {
-        val name = cls.candidateName
-        if (name.isNullOrEmpty()) return
-        outwardClasses.getOrPut(node) { LinkedHashMap() }.putIfAbsent(name, cls)
+        /**
+         * Records that `cls` is one of `node`'s outward classes; a nameless class is skipped, and a class
+         * that reaches out along two relations is recorded once.
+         */
+        private fun addOutwardClass(node: String, cls: ClassCdd) {
+            val name = cls.candidateName
+            if (name.isNullOrEmpty()) return
+            outwardClasses.getOrPut(node) { LinkedHashMap() }.putIfAbsent(name, cls)
+        }
+
+        /**
+         * The overview node a class contributes to: its sub-domain — with the strategic classification
+         * when one has been decided — or the single {@code Unassigned} node.
+         */
+        private fun labelOf(cls: ClassCdd): String {
+            val name = nameOf(cls)
+            if (name.isEmpty()) return UNASSIGNED
+            val classification = cls.subDomain?.classification
+            return if (classification == null || classification == SubDomainClassification.UNCLASSIFIED) {
+                name
+            } else {
+                "$name ($classification)"
+            }
+        }
+
+        /**
+         * One counted collaboration as a single line — {@code "Source owns Target"}, the ends named exactly
+         * as the boxes and package content lines are, so a reader can match the line to what they see.
+         *
+         * <p>{@code asc.label()} is the model's own verb ("owns", "is a") and is absent for some rows, in
+         * which case the relation is stated with {@code "->"} rather than invented.  The ends are taken from
+         * the collaboration's own rows, not from the two labels the edge is keyed by, so a line can never
+         * read {@code "A -> A"} because two sub-domains happen to name a class the same way.</p>
+         */
+        private fun collaborationLine(asc: CollaboratorCdd, source: ClassCdd, target: ClassCdd): String {
+            val verb = asc.label()?.takeIf { it.isNotBlank() } ?: "->"
+            return "${source.candidateName} $verb ${target.candidateName}"
+        }
     }
 
     // -- assembling a class diagram's graph --------------------------------------
@@ -386,20 +446,6 @@ class ClassDiagram {
     }
 
     /**
-     * One counted collaboration as a single line — {@code "Source owns Target"}, the ends named exactly as
-     * the boxes and package content lines are, so a reader can match the line to what they see.
-     *
-     * <p>{@code asc.label()} is the model's own verb ("owns", "is a") and is absent for some rows, in which
-     * case the relation is stated with {@code "->"} rather than invented.  The ends are taken from the
-     * collaboration's own rows, not from the two labels the edge is keyed by, so a line can never read
-     * {@code "A -> A"} because two sub-domains happen to name a class the same way.</p>
-     */
-    private fun collaborationLine(asc: CollaboratorCdd, source: ClassCdd, target: ClassCdd): String {
-        val verb = asc.label()?.takeIf { it.isNotBlank() } ?: "->"
-        return "${source.candidateName} $verb ${target.candidateName}"
-    }
-
-    /**
      * The connectors of a class diagram: the model's material collaborations wholly inside it, in the order
      * the model lists them.
      */
@@ -461,21 +507,6 @@ class ClassDiagram {
     private fun nameOf(cls: ClassCdd): String {
         val subDomain = cls.subDomain ?: return ""
         return subDomain.name ?: ""
-    }
-
-    /**
-     * The overview node a class contributes to: its sub-domain — with the strategic classification
-     * when one has been decided — or the single {@code Unassigned} node.
-     */
-    private fun labelOf(cls: ClassCdd): String {
-        val name = nameOf(cls)
-        if (name.isEmpty()) return UNASSIGNED
-        val classification = cls.subDomain?.classification
-        return if (classification == null || classification == SubDomainClassification.UNCLASSIFIED) {
-            name
-        } else {
-            "$name ($classification)"
-        }
     }
 
     private companion object {

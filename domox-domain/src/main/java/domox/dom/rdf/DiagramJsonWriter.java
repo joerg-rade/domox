@@ -336,11 +336,14 @@ final class DiagramJsonWriter {
         }
     }
 
-    /** A JSON array of strings; {@code null} reads as empty, so the writer never emits a bare {@code null}. */
+    /**
+     * A JSON array of strings — the lists are never {@code null} ({@code Link#members} and
+     * {@code UmlDiagramLayout.Node} both canonicalise theirs), so there is nothing to guard here.
+     */
     private static void appendStrings(final StringBuilder json, final List<String> values) {
         json.append('[');
         boolean first = true;
-        for (final String value : values == null ? List.<String>of() : values) {
+        for (final String value : values) {
             if (!first) {
                 json.append(',');
             }
