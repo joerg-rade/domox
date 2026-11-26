@@ -89,7 +89,8 @@ public class DomainModels {
      */
     @ActionLayout(
             sequence = "3",
-            describedAs = "Every diagram at once: one tab per sub-domain, plus the overview and the whole model")
+            describedAs = "Every diagram at once: one tab per sub-domain, plus the overview and the whole model",
+            cssClassFa = "diagram-project")
     public UmlDiagramSet showUmlDiagrams(DomainModel domainModel) {
         return UmlDiagramSet.of(domainModel, this);
     }
