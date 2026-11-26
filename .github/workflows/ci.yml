@@ -132,7 +132,7 @@ jobs:
 
       # CoreNLP-free subset of the *IntegTest classes. ValidateDomainModelIntegTest is the
       # metamodel-veto guardrail (boot-time DomainModelValidator); ReviewMcpToolsIntegTest,
-      # DeleteCorpusIntegTest, Smoke_IntegTest, CorpusOntologyDiagramIntegTest,
+      # DeleteCorpusIntegTest, DeleteModelIntegTest, Smoke_IntegTest, CorpusOntologyDiagramIntegTest,
       # OntologyDiagramIntegTest and ContextEvidenceIntegTest need only Postgres.
       # CorpusCandidateDedupIntegTest is intentionally
       # NOT here: it calls the real Stanford CoreNLP service (docker domox-nlp-1, localhost:8999)
@@ -147,5 +147,5 @@ jobs:
       - name: Run webapp integration tests (CoreNLP-free)
         run: |
           mvn -B test -pl domox-webapp -am \
-            -Dtest=ValidateDomainModelIntegTest,ReviewMcpToolsIntegTest,DeleteCorpusIntegTest,Smoke_IntegTest,HexagonalPortWiringIntegTest,CorpusOntologyDiagramIntegTest,OntologyDiagramIntegTest,ContextEvidenceIntegTest,StaleComponentRecoveryListenerTest,StaleComponentRecoveryEndToEndTest \
+            -Dtest=ValidateDomainModelIntegTest,ReviewMcpToolsIntegTest,DeleteCorpusIntegTest,DeleteModelIntegTest,Smoke_IntegTest,HexagonalPortWiringIntegTest,CorpusOntologyDiagramIntegTest,OntologyDiagramIntegTest,ContextEvidenceIntegTest,StaleComponentRecoveryListenerTest,StaleComponentRecoveryEndToEndTest \
             -Dsurefire.failIfNoSpecifiedTests=false

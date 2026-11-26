@@ -12,11 +12,14 @@ import domox.dom.crc.model.ReviewRationale;
 import domox.dom.crc.model.ReviewStatus;
 import domox.dom.crc.model.SubDomain;
 import domox.dom.crc.model.SubDomainClassification;
+import domox.dom.requirements.Corpus;
+import domox.dom.requirements.CorpusRepository;
 import org.apache.causeway.applib.services.repository.RepositoryService;
 import org.apache.causeway.applib.value.Blob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
 
@@ -27,6 +30,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,9 +48,12 @@ class DomainModelsTest {
     @Mock
     Reviews mockReviews;
 
+    @Mock
+    CorpusRepository mockCorpusRepository;
+
     @BeforeEach
     public void setUp() {
-        classUnderTest = new DomainModels(mockRepositoryService, mockReviews);
+        classUnderTest = new DomainModels(mockRepositoryService, mockReviews, mockCorpusRepository);
     }
 
     @Test
@@ -350,6 +360,68 @@ class DomainModelsTest {
         // then
         assertThat(rejected).containsExactly(ghost);
         verify(mockReviews).rejectAsAgent(ghost, ReviewRationale.INSUFFICIENT_INFORMATION, "no empty boxes");
+    }
+
+    @Test
+    void deleteModel_removesEveryCandidateChildFirstAndThenTheModel() {
+        // given — an unattached model holding one candidate of each kind
+        final DomainModel model = new DomainModel();
+        final ClassCdd clazz = empty("Store");
+        final AttributeCdd attribute = new AttributeCdd("name", "String");
+        final ResponsibilityCdd responsibility = new ResponsibilityCdd("browse", List.of(), "void");
+        final CollaboratorCdd collaboration = new CollaboratorCdd("has", clazz, clazz);
+        model.classList.add(clazz);
+        model.attributeList.add(attribute);
+        model.responsibilityList.add(responsibility);
+        model.collaboratorList.add(collaboration);
+
+        // when
+        classUnderTest.deleteModel(model);
+
+        // then — children before the parent, associations first: the order the FK constraints require
+        final InOrder removals = inOrder(mockRepositoryService);
+        removals.verify(mockRepositoryService).remove(collaboration);
+        removals.verify(mockRepositoryService).remove(responsibility);
+        removals.verify(mockRepositoryService).remove(attribute);
+        removals.verify(mockRepositoryService).remove(clazz);
+        removals.verify(mockRepositoryService).remove(model);
+    }
+
+    @Test
+    void deleteModel_refusesAModelACorpusOwnsAndRemovesNothing() {
+        // given — a model a corpus owns
+        final DomainModel model = new DomainModel();
+        final Corpus owner = new Corpus();
+        owner.setTitle("Pet Shop Use Cases");
+        when(mockCorpusRepository.findByDomainModel(model)).thenReturn(List.of(owner));
+
+        // when / then — refused, naming the corpus to delete instead, and nothing is removed
+        assertThatThrownBy(() -> classUnderTest.deleteModel(model))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Pet Shop Use Cases")
+                .hasMessageContaining("Delete Corpus");
+        verify(mockRepositoryService, never()).remove(any());
+    }
+
+    @Test
+    void deleteModel_refusesWhenNoModelIsGiven() {
+        // when / then
+        assertThatThrownBy(() -> classUnderTest.deleteModel(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("No domain model selected");
+    }
+
+    @Test
+    void choices0DeleteModel_offersOnlyModelsNoCorpusOwns() {
+        // given — one model a corpus owns, and one stray
+        final DomainModel owned = new DomainModel();
+        final DomainModel stray = new DomainModel();
+        when(mockRepositoryService.allInstances(DomainModel.class)).thenReturn(List.of(owned, stray));
+        when(mockCorpusRepository.findByDomainModel(owned)).thenReturn(List.of(new Corpus()));
+        when(mockCorpusRepository.findByDomainModel(stray)).thenReturn(List.of());
+
+        // when / then — the same predicate the action enforces, so nothing offered can be refused
+        assertThat(classUnderTest.choices0DeleteModel()).containsExactly(stray);
     }
 
     // --- helpers --------------------------------------------------------------

@@ -1,15 +1,18 @@
 package domox.dom.crc.service;
 import domox.DomainModule;
+import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.ModelContent;
 import domox.dom.crc.model.ReviewRationale;
+import domox.dom.requirements.CorpusRepository;
 import domox.port.DomainConstants;
 import generate.ClassDiagram;
 import generate.JavaCode;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import org.apache.causeway.applib.annotation.Action;
 import org.apache.causeway.applib.annotation.ActionLayout;
 import org.apache.causeway.applib.annotation.DomainService;
 import org.apache.causeway.applib.annotation.MemberSupport;
@@ -26,8 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The assembled domain model: listing/creating a {@link DomainModel}, rendering it as a class
- * diagram, and exporting that diagram's PlantUML source.
+ * The assembled domain model: listing, creating and deleting a {@link DomainModel}, rendering it as a
+ * class diagram, and exporting that diagram's PlantUML source.
  *
  * <p><b>Every diagram is review-aware.</b>  The export renders only candidates the review approved,
  * and only classes that carry approved content — see {@link ClassDiagram} and
@@ -48,8 +51,8 @@ import java.util.List;
  * ({@link UmlDiagramSet}).  The three single-diagram actions that used to sit beside it in the menu (whole
  * model, one sub-domain, sub-domain overview) have been removed: each showed one diagram, which is exactly
  * what a tab does, and {@link #downloadPlantUml(DomainModel, String, String)} still serves any one of the
- * three as text.  What the menu offers is the model list, the create action, the one-page diagram set and
- * the download.</p>
+ * three as text.  What the menu offers is the model list, the create action, the one-page diagram set, the
+ * download, and — for a stray row — {@link #deleteModel(DomainModel)}.</p>
  */
 @DomainService
 @Named(DomainModule.NAMESPACE + ".DomainModels")
@@ -58,11 +61,14 @@ public class DomainModels {
 
     private final RepositoryService repositoryService;
     private final Reviews reviews;
+    private final CorpusRepository corpusRepository;
 
     @Inject
-    public DomainModels(RepositoryService repositoryService, Reviews reviews) {
+    public DomainModels(RepositoryService repositoryService, Reviews reviews,
+                        CorpusRepository corpusRepository) {
         this.repositoryService = repositoryService;
         this.reviews = reviews;
+        this.corpusRepository = corpusRepository;
     }
 
     @ActionLayout(sequence = "1")
@@ -191,6 +197,96 @@ public class DomainModels {
         return listAll().stream()
                 .filter(model -> !model.hasNoCandidates())
                 .toList();
+    }
+
+    /**
+     * Deletes a domain model that <b>no corpus owns</b> — a stray row — together with every candidate it
+     * holds.
+     *
+     * <p><b>Why a corpus-owned model is refused rather than deleted.</b>  A model's lifecycle belongs to
+     * the corpus that owns it: {@code Corpus#domainModel} is the owning side of the association
+     * ({@code domain_model_id}), and {@link domox.dom.requirements.CorpusDeletion} unwinds the model
+     * together with the corpus' documents.  A model is also how a document finds its candidates
+     * ({@code Document#domainModel}), and a document takes that model from its corpus, so removing a
+     * corpus-owned model on its own would leave the corpus and its documents pointing at a row that no
+     * longer exists.  The refusal names the owning corpus, so the caller can go and delete that instead.</p>
+     *
+     * <p><b>What is left, and why removing it loses nothing.</b>  With no corpus owning it, nothing
+     * reaches the model's candidates except the model itself, so a delete takes away nothing that is
+     * reachable from anywhere else.  Two ways such a row appears: {@link #create()} makes one that is
+     * never filled, and {@code ClassCandidates#create(String)} makes one on the fly for a hand-created
+     * class.  The row left behind by an interrupted analysis is the case in {@code #14667}: it is kept
+     * visible in {@link #listAll()} — titled {@code "Unattached domain model #14667 (empty)"} — precisely
+     * so that it can be recognised and removed, which is what this action is for.</p>
+     *
+     * <p><b>Child-first, deliberately.</b>  The four candidate collections are unwound before the model
+     * — associations, then responsibilities, then attributes, then classes — rather than left to the
+     * model's {@code cascade = ALL}.  EclipseLink may issue the {@code DELETE} on the model before the
+     * still-referencing children are gone, tripping the DB foreign keys
+     * ({@code FK_ResponsibilityCdd_DOMAINMODEL_ID}); registering each candidate explicitly, in
+     * child-before-parent order, is what makes those constraints unable to fire.  The same order, for the
+     * same reason, as {@link domox.dom.requirements.CorpusDeletion}.  Rule matches need no attention:
+     * a {@code RuleMatch} names its candidate by string, not by foreign key.</p>
+     *
+     * @param domainModel the stray model to remove; a model a corpus owns is refused
+     * @throws IllegalArgumentException when no model is given, or the model is owned by a corpus
+     */
+    @Action()
+    @ActionLayout(
+            sequence = "5",
+            cssClassFa = "trash",
+            describedAs = "Delete a stray domain model (one no corpus owns) and every candidate it holds")
+    public void deleteModel(
+            @ParameterLayout(named = "Domain Model") final DomainModel domainModel) {
+        if (domainModel == null) {
+            throw new IllegalArgumentException("No domain model selected");
+        }
+        final List<String> owners = corpusRepository.findByDomainModel(domainModel).stream()
+                .map(corpus -> String.valueOf(corpus.getTitle()))
+                .toList();
+        if (!owners.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Domain model '" + domainModel.title() + "' is owned by corpus " + owners
+                    + " — delete the corpus instead (Corpora > Delete Corpus): a corpus owns its model's"
+                    + " lifecycle, and removing the model alone would leave the corpus and its documents"
+                    + " pointing at nothing.");
+        }
+        removeCandidates(domainModel.collaboratorList);
+        removeCandidates(domainModel.responsibilityList);
+        removeCandidates(domainModel.attributeList);
+        removeCandidates(domainModel.classList);
+        repositoryService.remove(domainModel);
+    }
+
+    /**
+     * The stray models {@link #deleteModel(DomainModel)} offers — the ones no corpus owns.
+     *
+     * <p>The same predicate the action itself enforces, so a model that can be offered can be deleted and
+     * one that cannot is never shown.  A corpus-owned model is left out rather than offered and then
+     * refused: {@link domox.dom.requirements.CorpusDeletion} is the action for that one, and it lives
+     * under <em>Corpora</em>.</p>
+     */
+    @MemberSupport
+    public List<DomainModel> choices0DeleteModel() {
+        return unattachedModels();
+    }
+
+    /** The models no corpus owns — what {@link #deleteModel(DomainModel)} may remove. */
+    private List<DomainModel> unattachedModels() {
+        return listAll().stream()
+                .filter(model -> corpusRepository.findByDomainModel(model).isEmpty())
+                .toList();
+    }
+
+    /**
+     * Registers every element of {@code candidates} for removal with the {@link RepositoryService},
+     * snapshotting the list first so the iteration is unaffected by EclipseLink clearing managed
+     * collections during the delete.
+     */
+    private void removeCandidates(final List<? extends Candidate> candidates) {
+        for (final Candidate candidate : new ArrayList<>(candidates)) {
+            repositoryService.remove(candidate);
+        }
     }
 
     /**

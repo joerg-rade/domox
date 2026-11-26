@@ -8,6 +8,7 @@ import domox.dom.crc.service.Reviews;
 import domox.dom.crc.model.ResponsibilityParameter;
 import domox.dom.crc.model.AttributeCdd;
 import domox.dom.crc.model.SubDomain;
+import domox.dom.requirements.CorpusRepository;
 import org.apache.causeway.applib.services.repository.RepositoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,9 +32,12 @@ public class JavaCodeTest {
     @Mock
     Reviews mockReviews;
 
+    @Mock
+    CorpusRepository mockCorpusRepository;
+
     @BeforeEach
     public void setUp() {
-        classUnderTest = new DomainModels(mockRepositoryService, mockReviews);
+        classUnderTest = new DomainModels(mockRepositoryService, mockReviews, mockCorpusRepository);
     }
 
     @Test
