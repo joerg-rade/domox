@@ -96,6 +96,26 @@ public class DomainModels {
     }
 
     /**
+     * The models a diagram can be drawn for — the choices for {@link #showUmlDiagrams}'s model.
+     *
+     * <p>A model with no candidate at all ({@link DomainModel#hasNoCandidates()}) has nothing to draw:
+     * every tab would be an empty canvas.  Such a row exists — one is created whenever
+     * {@link #create()} is used and never filled, and one was left behind by an interrupted analysis
+     * ({@code #14667}) — and offering it here is what made <em>Show UML Diagrams</em> open on an empty
+     * diagram.  The row stays visible in {@link #listAll()} (titled
+     * {@code "Unattached domain model #14667 (empty)"}), so it can still be recognised and removed;
+     * it is simply not offered as the subject of a diagram.</p>
+     *
+     * <p>Deliberately argument-less: the action's only parameter <em>is</em> the model, so there is no
+     * prefix to take.  Causeway matches a supporting method's arguments as a prefix of the action's own,
+     * and an empty prefix matches.</p>
+     */
+    @MemberSupport
+    public List<DomainModel> choices0ShowUmlDiagrams() {
+        return diagrammableModels();
+    }
+
+    /**
      * The PlantUML source of one of the three diagrams, as a file — the text export.
      *
      * <p><b>Why a download rather than a page member.</b>  The diagram page used to carry this text on a
@@ -146,6 +166,31 @@ public class DomainModels {
     @MemberSupport
     public List<String> choices1DownloadPlantUml() {
         return DiagramKind.keys();
+    }
+
+    /**
+     * The models a diagram can be exported for — the choices for {@link #downloadPlantUml}'s model.
+     *
+     * <p>The same rule as {@link #choices0ShowUmlDiagrams()}, and for the same reason: a model with no
+     * candidate at all has no source to export, so exporting it would produce a file whose only content
+     * is an empty {@code @startuml}/{@code @enduml} pair.  Both diagram actions offer the same list, so
+     * a model that can be seen cannot be un-exportable, or the reverse.</p>
+     */
+    @MemberSupport
+    public List<DomainModel> choices0DownloadPlantUml() {
+        return diagrammableModels();
+    }
+
+    /**
+     * The models that hold at least one candidate — what both diagram actions offer.
+     *
+     * <p>One method rather than the filter twice: the two actions must agree about which models they
+     * offer, and an empty model is the case they agree to leave out.</p>
+     */
+    private List<DomainModel> diagrammableModels() {
+        return listAll().stream()
+                .filter(model -> !model.hasNoCandidates())
+                .toList();
     }
 
     /**

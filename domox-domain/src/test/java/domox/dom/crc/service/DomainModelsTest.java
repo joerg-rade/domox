@@ -203,6 +203,62 @@ class DomainModelsTest {
     /** The empty payload both view models fall back to — well formed, so the D3 panel renders an empty canvas. */
     private static final String EMPTY_GRAPH_PAYLOAD = "{\"layout\":\"uml\",\"nodes\":[],\"links\":[],\"legend\":[]}";
 
+    // --- the diagram actions offer no empty model ------------------------------
+
+    /**
+     * A model with no candidate at all — the stray {@code #14667} — is not offered as the subject of a
+     * diagram: every tab of it would be an empty canvas.  It stays in the model list, titled
+     * {@code "Unattached domain model #14667 (empty)"}, so it can still be recognised.
+     */
+    @Test
+    void choices0ShowUmlDiagrams_omitAModelWithNothingInIt() {
+        // given — a stray model (created by hand, never filled) beside a real one
+        final DomainModel stray = new DomainModel();
+        final DomainModel analysed = new DomainModel();
+        analysed.classList.add(approved(withResponsibility("Store", null)));
+        when(mockRepositoryService.allInstances(DomainModel.class))
+                .thenReturn(new ArrayList<>(List.of(stray, analysed)));
+
+        // when / then — the stray is left out, the analysed model is offered
+        assertThat(classUnderTest.choices0ShowUmlDiagrams()).containsExactly(analysed);
+    }
+
+    /**
+     * The export offers the same list, so a model that can be seen cannot be un-exportable: exporting
+     * an empty model would produce a file holding only an empty {@code @startuml}/{@code @enduml} pair.
+     */
+    @Test
+    void choices0DownloadPlantUml_offerTheSameModelsAsTheDiagramPage() {
+        final DomainModel stray = new DomainModel();
+        final DomainModel analysed = new DomainModel();
+        analysed.classList.add(approved(withResponsibility("Store", null)));
+        when(mockRepositoryService.allInstances(DomainModel.class))
+                .thenReturn(new ArrayList<>(List.of(stray, analysed)));
+
+        assertThat(classUnderTest.choices0DownloadPlantUml())
+                .isEqualTo(classUnderTest.choices0ShowUmlDiagrams())
+                .containsExactly(analysed);
+    }
+
+    /** A model is "empty" through any one of its four candidate kinds, not through {@code classList} alone. */
+    @Test
+    void choices0ShowUmlDiagrams_keepAModelThatHasOnlyResponsibilities() {
+        final DomainModel onlyResponsibilities = new DomainModel();
+        onlyResponsibilities.responsibilityList.add(new ResponsibilityCdd("browse", List.of(), "void"));
+        when(mockRepositoryService.allInstances(DomainModel.class))
+                .thenReturn(new ArrayList<>(List.of(onlyResponsibilities)));
+
+        assertThat(classUnderTest.choices0ShowUmlDiagrams()).containsExactly(onlyResponsibilities);
+    }
+
+    /** Nothing to offer is an empty choice list, not a failure. */
+    @Test
+    void choices0ShowUmlDiagrams_ofNoModelsAtAllIsEmpty() {
+        when(mockRepositoryService.allInstances(DomainModel.class)).thenReturn(new ArrayList<>());
+
+        assertThat(classUnderTest.choices0ShowUmlDiagrams()).isEmpty();
+    }
+
     // --- the PlantUML export is a download, not a page member ------------------
 
     @Test

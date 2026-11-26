@@ -53,7 +53,7 @@ public class DomainModel extends AbstractEntity implements Comparable<ClassCdd> 
             title.append(" #").append(getId());
         }
         title.append(" (");
-        if (candidateCount() == 0) {
+        if (hasNoCandidates()) {
             title.append("empty");
         } else {
             title.append("classes: ").append(sizeOf(classList))
@@ -78,6 +78,26 @@ public class DomainModel extends AbstractEntity implements Comparable<ClassCdd> 
     private int candidateCount() {
         return sizeOf(classList) + sizeOf(attributeList)
                 + sizeOf(responsibilityList) + sizeOf(collaboratorList);
+    }
+
+    /**
+     * Whether this model holds no candidate of any kind — a stray row.
+     *
+     * <p>A model reaches that state when it was created by hand ({@code DomainModels#create()}) and
+     * never filled, or when the corpus it was analysed from produced nothing.  Such a row has no
+     * diagram to draw and no content to export, so {@code DomainModels} does not offer it as a choice
+     * for a diagram action ({@code choices0ShowUmlDiagrams}, {@code choices0DownloadPlantUml}) — which
+     * is how the stray {@code #14667} stops appearing in <em>Show UML Diagrams</em>.  The row itself
+     * stays visible in the model list, titled {@code "Unattached domain model #14667 (empty)"}, so it
+     * can be recognised for what it is rather than silently vanishing from every screen.</p>
+     *
+     * <p>{@link Programmatic}: a question about the row, not an action to offer in the UI.  The
+     * {@code "empty"} half of {@link #title()} is decided by this same method, so the two cannot
+     * disagree about whether a model is empty.</p>
+     */
+    @Programmatic
+    public boolean hasNoCandidates() {
+        return candidateCount() == 0;
     }
 
     /** {@code title()} must not fail on a half-built model, so a null collection counts as none. */
