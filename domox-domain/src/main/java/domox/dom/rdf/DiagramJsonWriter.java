@@ -273,7 +273,7 @@ final class DiagramJsonWriter {
                 .append(",\"kind\":\"").append(link.kind()).append('"')
                 .append(",\"label\":\"").append(escape(link.label())).append('"')
                 .append(",\"arrow\":").append(link.arrow());
-        if (link.members() != null && !link.members().isEmpty()) {
+        if (!link.members().isEmpty()) {
             json.append(",\"members\":");
             appendStrings(json, link.members());
         }

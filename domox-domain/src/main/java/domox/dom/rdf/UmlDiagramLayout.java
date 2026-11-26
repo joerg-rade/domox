@@ -200,8 +200,8 @@ public final class UmlDiagramLayout {
     public record Edge(String source, String target, String kind, String label, List<String> members) {
 
         /**
-         * An edge that stands for nothing beyond itself — one line per collaboration, which is every edge
-         * but the overview's.
+         * An edge with no separate list of members — every edge but the sub-domain overview's, whose count
+         * is explained by the collaborations it stands for.
          */
         public Edge(final String source, final String target, final String kind, final String label) {
             this(source, target, kind, label, List.of());
@@ -268,9 +268,10 @@ public final class UmlDiagramLayout {
                 continue;
             }
             final String kind = edge.kind() == null ? ASSOCIATION : edge.kind();
+            // A missing member list needs no guard here: `Link` takes one as none (see Link#members).
             links.add(new Link(edge.source(), edge.target(), kind,
                     edge.label() == null ? "" : edge.label(), List.of(), GENERALIZATION.equals(kind),
-                    edge.members() == null ? List.of() : edge.members()));
+                    edge.members()));
         }
         return links;
     }
@@ -688,7 +689,7 @@ public final class UmlDiagramLayout {
         final List<DiagramJsonWriter.ContentLine> lines = new ArrayList<>();
         for (final Node.Content content : node.contents() == null
                 ? List.<Node.Content>of() : node.contents()) {
-            if (content.name() != null) {
+            if (content != null && content.name() != null) {
                 lines.add(new DiagramJsonWriter.ContentLine(content.name(), content.objectType(),
                         content.candidateId()));
             }

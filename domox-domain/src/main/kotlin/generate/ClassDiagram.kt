@@ -170,7 +170,7 @@ class ClassDiagram {
             // The same lines are listed again as `contents`, each with its own `objectType` / `id` — the
             // pair the client links on.  The *package* itself carries none: it is a sub-domain, and a
             // click on the body means the class whose name was clicked.
-            val contents = overview.members[label].orEmpty().map { cls ->
+            val contents = overview.outwardClasses[label].orEmpty().map { cls ->
                 UmlDiagramLayout.Node.Content(cls.candidateName, cls.objectType, cls.id)
             }
             UmlDiagramLayout.Node(
@@ -196,7 +196,7 @@ class ClassDiagram {
                 // wants to know which classes two sub-domains lean on through points at the line and reads
                 // these (see `overviewOf`).  A count and its explanation are built in the same pass, so they
                 // cannot disagree about how many collaborations there are.
-                overview.edgeMembers[entry.key].orEmpty().toList(),
+                overview.collaborationLines[entry.key].orEmpty().toList(),
             )
         }
         return Graph(titleOf(dm, "sub-domain overview"), nodes, edges, packages = true)
@@ -241,19 +241,19 @@ class ClassDiagram {
      * <p>Shared by {@link #buildSubDomainOverview} (PlantUML) and {@link #graphOverview} (D3), so the
      * overview cannot aggregate its edges one way on paper and another on screen.</p>
      *
-     * <p>A member is the {@link ClassCdd} row itself, not only its name: the D3 picture lists those
+     * <p>An outward class is the {@link ClassCdd} row itself, not only its name: the D3 picture lists those
      * classes inside the package and makes each one a click-through to its own page, which needs the
      * row's id and Causeway object type.  The PlantUML form draws the names alone.</p>
      *
-     * <p>{@code edgeMembers} is keyed the same way {@code edges} is, and is the answer to the question the
-     * count raises but cannot answer: <em>which</em> collaborations is the edge standing for.  It is filled
-     * in the same pass as the count, so the two always agree — one line per collaboration counted.</p>
+     * <p>{@code collaborationLines} is keyed the same way {@code edges} is, and is the answer to the question
+     * the count raises but cannot answer: <em>which</em> collaborations is the edge standing for.  It is
+     * filled in the same pass as the count, so the two always agree — one line per collaboration counted.</p>
      */
     private class Overview(
         val nodeIndex: LinkedHashMap<String, Int>,
         val edges: LinkedHashMap<Pair<String, String>, Int>,
-        val members: LinkedHashMap<String, List<ClassCdd>>,
-        val edgeMembers: LinkedHashMap<Pair<String, String>, List<String>>,
+        val outwardClasses: LinkedHashMap<String, List<ClassCdd>>,
+        val collaborationLines: LinkedHashMap<Pair<String, String>, List<String>>,
     )
 
     private fun overviewOf(dm: DomainModel): Overview {
@@ -275,11 +275,11 @@ class ClassDiagram {
         // leaves its sub-domain is one of the classes the reader has to know about, and a class that
         // relates only to its own neighbours says nothing about how the packages fit together.
         val edges = LinkedHashMap<Pair<String, String>, Int>()
-        val members = LinkedHashMap<String, LinkedHashMap<String, ClassCdd>>()
+        val outwardClasses = LinkedHashMap<String, LinkedHashMap<String, ClassCdd>>()
         // Undirected edge -> what the count on that edge stands for, one line per collaboration counted.
         // A reader who sees "7" between two packages cannot tell which seven relations it means; this is
         // the list the connector's infobox prints, built in the same pass as the count so the two agree.
-        val edgeMembers = LinkedHashMap<Pair<String, String>, MutableList<String>>()
+        val collaborationLines = LinkedHashMap<Pair<String, String>, MutableList<String>>()
         for (asc in ModelContent.materialCollaborations(dm)) {
             val (source, target) = endsWithin(asc, inModel) ?: continue
             val from = labelOf(source)
@@ -290,37 +290,37 @@ class ClassDiagram {
             // The same key the count is filed under, so the line and its explanation are one pass and
             // cannot drift apart.  The list is built here rather than derived later because only here is
             // the collaboration's own row (`asc`) in hand.
-            edgeMembers.getOrPut(key) { mutableListOf() } += collaborationLine(asc, source, target)
-            addMember(members, from, source)
-            addMember(members, to, target)
+            collaborationLines.getOrPut(key) { mutableListOf() } += collaborationLine(asc, source, target)
+            addOutwardClass(outwardClasses, from, source)
+            addOutwardClass(outwardClasses, to, target)
         }
 
         // Sorted, so the list a package draws does not follow the model's collaboration order.
-        val memberList = LinkedHashMap<String, List<ClassCdd>>()
-        for ((label, rows) in members) {
-            memberList[label] = rows.values.sortedBy { it.candidateName }
+        val outwardClassList = LinkedHashMap<String, List<ClassCdd>>()
+        for ((label, rows) in outwardClasses) {
+            outwardClassList[label] = rows.values.sortedBy { it.candidateName }
         }
         // Sorted too, for the same reason: the order the model happens to list its collaborations in is
         // not something the reader can see, and an infobox that reorders between runs reads as a bug.
-        val edgeMemberList = LinkedHashMap<Pair<String, String>, List<String>>()
-        for ((key, lines) in edgeMembers) {
-            edgeMemberList[key] = lines.sorted()
+        val collaborationLineList = LinkedHashMap<Pair<String, String>, List<String>>()
+        for ((key, lines) in collaborationLines) {
+            collaborationLineList[key] = lines.sorted()
         }
-        return Overview(nodeIndex, edges, memberList, edgeMemberList)
+        return Overview(nodeIndex, edges, outwardClassList, collaborationLineList)
     }
 
     /**
      * Records that {@code cls} is one of {@code node}'s outward classes; a nameless class is skipped, and
      * a class that reaches out along two relations is recorded once.
      */
-    private fun addMember(
-        members: MutableMap<String, LinkedHashMap<String, ClassCdd>>,
+    private fun addOutwardClass(
+        outwardClasses: MutableMap<String, LinkedHashMap<String, ClassCdd>>,
         node: String,
         cls: ClassCdd,
     ) {
         val name = cls.candidateName
         if (name.isNullOrEmpty()) return
-        members.getOrPut(node) { LinkedHashMap() }.putIfAbsent(name, cls)
+        outwardClasses.getOrPut(node) { LinkedHashMap() }.putIfAbsent(name, cls)
     }
 
     // -- assembling a class diagram's graph --------------------------------------

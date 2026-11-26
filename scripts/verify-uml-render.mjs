@@ -263,11 +263,11 @@ const MEASURE_PACKAGES = `(() => {
     linkWidths: Array.from(layer.querySelectorAll('line.uml-link'))
         .map(l => parseFloat(l.getAttribute('stroke-width'))),
     linkLabels: Array.from(layer.querySelectorAll('text.uml-link-label')).map(t => t.textContent),
-    // The count on an overview connector is explained by *hovering* the line: the payload carries the
-    // collaborations the count stands for (the payload's 'members') and the client draws them in a box.  A headless probe
-    // has no pointer, so the hover is dispatched — but the box is then read back out of the DOM, so a
-    // the payload's members list that arrives and is never drawn cannot pass.  A connector with no members must have no
-    // hit line at all, or a pointer over it would open an empty box.
+    // The count on an overview connector is explained by *hovering* the line: the payload's 'members' are the
+    // collaborations the count stands for, and the client draws them in a box.  A headless probe has no
+    // pointer, so the hover is dispatched — and the box is then read back out of the DOM, so a 'members'
+    // list that arrives but is never drawn cannot pass.  A connector with no members must have no hit line
+    // at all, or a pointer over it would open an empty box.
     linkHits: layer.querySelectorAll('line.uml-link-hit').length,
     linkInfo: (function () {
         var hit = layer.querySelector('line.uml-link-hit');

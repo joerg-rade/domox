@@ -755,6 +755,17 @@
         return (end && typeof end === 'object') ? end.id : end;
     }
 
+    /**
+     * The rows a connector's infobox prints: the two sub-domains it joins, then one line per collaboration
+     * it stands for (see {@link appendUmlLinkInfo}).  The header names the ends because the same list of
+     * class names would read very differently between two other sub-domains.
+     */
+    function umlLinkInfoRows(link) {
+        var from = umlLinkEndName(link.reversed ? link.target : link.source);
+        var to = umlLinkEndName(link.reversed ? link.source : link.target);
+        return [from + ' \u2192 ' + to].concat(link.members);
+    }
+
     /** The two ends of a connector, as the points where its straight line leaves each box. */
     function umlLinkEnds(link) {
         var a = link.reversed ? link.target : link.source;
@@ -831,6 +842,10 @@
         var infoText = content.append('text')
             .attr('font-size', UML_LINK_INFO_FONT)
             .attr('fill', '#333333');
+        // The connector the box currently describes, or null while it is hidden.  Held here rather than read
+        // back out of the DOM: a drag is a different callback than the hover that showed the box, and the
+        // box's own state would be a style lookup on every tick.
+        var shown = null;
 
         /** Where the box goes: centred on the connector's midpoint, just clear of the line itself. */
         function place(link) {
@@ -839,15 +854,8 @@
                 + ',' + ((ends.from.y + ends.to.y) / 2) + ')');
         }
 
-        /**
-         * Fills the box for one connector: the two sub-domains it joins, then one line per collaboration it
-         * stands for.  The header names the ends because the same list of class names would read very
-         * differently between two other sub-domains.
-         */
-        function fill(link) {
-            var from = umlLinkEndName(link.reversed ? link.target : link.source);
-            var to = umlLinkEndName(link.reversed ? link.source : link.target);
-            var rows = [from + ' \u2192 ' + to].concat(link.members);
+        /** One {@code <tspan>} per row, the first — the two sub-domains — in bold. */
+        function writeRows(rows) {
             infoText.selectAll('tspan').remove();
             rows.forEach(function (row, i) {
                 infoText.append('tspan')
@@ -857,8 +865,15 @@
                     .text(row);
             });
             infoText.attr('y', UML_LINK_INFO_PAD + UML_LINK_INFO_FONT);
-            // Measured *before* the content group is shifted: `getBBox()` reports the element's own user
-            // space, so the transform below is not in the numbers it returns.
+        }
+
+        /**
+         * Sizes the rectangle to the rows just written and lifts the whole box clear of the connector.
+         *
+         * Measured *before* the content group is shifted: `getBBox()` reports the element's own user space,
+         * so the transform applied below is not in the numbers it returns.
+         */
+        function sizeToRows() {
             var bbox = infoText.node().getBBox();
             var boxW = bbox.width + UML_LINK_INFO_PAD * 2;
             var boxH = bbox.height + UML_LINK_INFO_PAD * 2;
@@ -869,23 +884,30 @@
                 + (-(top + boxH + UML_LINK_INFO_LIFT)) + ')');
         }
 
+        /** Fills the box for one connector: what it stands for, then a rectangle around it. */
+        function fill(link) {
+            writeRows(umlLinkInfoRows(link));
+            sizeToRows();
+        }
+
         hitSel.on('mouseenter', function (event, d) {
-                infoBox.datum(d);
+                shown = d;
                 place(d);
                 fill(d);
                 infoBox.style('visibility', 'visible');
             })
-            .on('mouseleave', function () { infoBox.style('visibility', 'hidden'); });
+            .on('mouseleave', function () {
+                shown = null;
+                infoBox.style('visibility', 'hidden');
+            });
 
         return {
             /**
              * Re-places a *shown* box after the boxes moved — a drag ticks the simulation, and a box that
-             * stayed where the pointer left it would describe the wrong connector.  The connector is read
-             * from the box's own datum, because a drag is a different callback than the hover that showed it.
+             * stayed where the pointer left it would describe the wrong connector.
              */
             follow: function () {
-                var shown = infoBox.datum();
-                if (shown && infoBox.style('visibility') === 'visible') place(shown);
+                if (shown) place(shown);
             }
         };
     }
