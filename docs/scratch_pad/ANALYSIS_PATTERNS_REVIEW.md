@@ -7,6 +7,11 @@
 > `domox-domain/target/uml-payloads/`.
 > **Status:** findings only — **no code or model was changed** by this review.
 > **2026-11-27:** §8 added (the `ResponsibilityParameter` axis) plus priorities **P8/P9** in §6.
+> **2026-11-30:** **P1–P7 are implemented** — the pattern-normalised model was chosen (Wave 0) and
+> built as a pipeline phase, `ModelSynthesis` (Phase 2d of `CorpusIngestion`). See
+> `PATTERN_NORMALISATION_PLAN.md` for the design, the measured before/after and the residual
+> (`Pet`/`Service` state subtypes, which are **not** mechanical). This document stays the findings
+> record; the plan is where the decisions live.
 
 ## 1. Core objective
 

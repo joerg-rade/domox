@@ -325,6 +325,24 @@ public abstract class Candidate extends AbstractEntity {
     }
 
     /**
+     * Whether any of this candidate's reviews rejected it — the sibling of {@link #isApproved()}, and
+     * the guard that makes an automated pass <em>idempotent</em>.
+     *
+     * <p>A pass that writes decisions of its own ({@code ModelSynthesis}, which rejects the synonym
+     * edges and the non-concepts) must ask "has this already been decided?" rather than "is it
+     * approved?".  Asking the latter would re-reject a candidate whose rejection is already recorded,
+     * writing a second review row on every run and making the pass impossible to re-run — which is
+     * exactly what a re-derivation needs it to be.  {@code isApproved()} and {@code isRejected()} are
+     * deliberately separate questions: a candidate with only pending reviews answers {@code false} to
+     * both.</p>
+     */
+    @Programmatic
+    public boolean isRejected() {
+        return reviews != null
+                && reviews.stream().anyMatch(r -> r != null && r.getStatus() == ReviewStatus.REJECTED);
+    }
+
+    /**
      * Adds a matching rule to this candidate.
      * <p>
      * The {@code ruleMatches} list is de-duplicated by the same candidate + rule

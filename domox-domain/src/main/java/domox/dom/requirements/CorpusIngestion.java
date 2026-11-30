@@ -8,6 +8,7 @@ import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
+import domox.dom.crc.service.ModelSynthesis;
 import domox.dom.nlp.Sentence;
 import domox.dom.rules.CandidateResolver;
 import domox.dom.rules.RuleMatches;
@@ -26,7 +27,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The <b>requirements-ingestion</b> service: loads a {@code UC*.md} use-case document and runs the
@@ -62,6 +66,7 @@ public class CorpusIngestion {
     private final CandidateResolver candidateResolver;
     private final NlpPort nlpPort;
     private final RuleMatches ruleMatches;
+    private final ModelSynthesis modelSynthesis;
 
     @Inject
     public CorpusIngestion(
@@ -73,7 +78,8 @@ public class CorpusIngestion {
             final ClassArchetypeClassifier archetypeClassifier,
             final CandidateResolver candidateResolver,
             final NlpPort nlpPort,
-            final RuleMatches ruleMatches) {
+            final RuleMatches ruleMatches,
+            final ModelSynthesis modelSynthesis) {
         this.repositoryService = repositoryService;
         this.corpora = corpora;
         this.documents = documents;
@@ -83,6 +89,7 @@ public class CorpusIngestion {
         this.candidateResolver = candidateResolver;
         this.nlpPort = nlpPort;
         this.ruleMatches = ruleMatches;
+        this.modelSynthesis = modelSynthesis;
     }
 
     /**
@@ -273,8 +280,37 @@ public class CorpusIngestion {
         for (final Document document : storedDocuments) {
             analyzeDocument(document);
         }
+        synthesizeAll(storedDocuments);
         log.info("Re-analysis complete for {} document(s).", storedDocuments.size());
         return storedDocuments.size();
+    }
+
+    /**
+     * Phase 2d — <b>pattern normalisation</b> ({@link ModelSynthesis}).
+     *
+     * <p>It runs <em>after</em> every document has been analysed, and once per model, for two
+     * reasons.  It is model-wide: the flatten step compares an edge's two ends against the vocabulary
+     * and the re-parent step must see every class before it can decide what is a member, so running
+     * it per document would do the same work N times and would normalise a half-built model on the
+     * first N−1 passes.  And it is the step that makes P2–P5 <em>durable</em>: the abstraction classes
+     * it declares are ordinary candidate rows, so without it a wipe-and-re-derive would lose the
+     * normalised model entirely.</p>
+     *
+     * <p>Models are collected by <b>identity</b>: all the documents of a corpus share one
+     * {@link DomainModel}, and a re-analysis pass must not synthesise the same row twice because two
+     * detached instances of it compare unequal.</p>
+     */
+    private void synthesizeAll(final List<Document> storedDocuments) {
+        final Set<DomainModel> models = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (final Document document : storedDocuments) {
+            final DomainModel model = document.getDomainModel();
+            if (model != null) {
+                models.add(model);
+            }
+        }
+        for (final DomainModel model : models) {
+            log.info("Phase 2d — {} (model #{})", modelSynthesis.synthesize(model).summary(), model.getId());
+        }
     }
 
 }

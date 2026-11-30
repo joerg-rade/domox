@@ -7,6 +7,7 @@ import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
+import domox.dom.crc.service.ModelSynthesis;
 import domox.dom.nlp.Sentence;
 import domox.dom.rules.CandidateResolver;
 import domox.dom.rules.RuleMatches;
@@ -59,13 +60,14 @@ class CorpusIngestionTest {
     @Mock CandidateResolver candidateResolver;
     @Mock NlpPort nlpPort;
     @Mock RuleMatches ruleMatches;
+    @Mock ModelSynthesis modelSynthesis;
 
     private CorpusIngestion ingestion;
 
     @BeforeEach
     void setUp() {
         ingestion = new CorpusIngestion(repositoryService, corpora, documents, List.of(),
-                domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches);
+                domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches, modelSynthesis);
     }
 
     @Test
@@ -100,7 +102,8 @@ class CorpusIngestionTest {
     void everyRuleIsAppliedToEverySentenceOfTheDocument() {
         final TypedDependencyRule rule = mock(TypedDependencyRule.class);
         final CorpusIngestion withRules = new CorpusIngestion(repositoryService, corpora, documents,
-                List.of(rule), domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches);
+                List.of(rule), domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches,
+                modelSynthesis);
 
         final DomainModel model = new DomainModel();
         final Corpus corpus = stubCorpusLookup();
@@ -172,6 +175,31 @@ class CorpusIngestionTest {
         ingestion.loadUcDocument(UC_FILE);
 
         assertThat(clazz.classType).isEqualTo(ClassType.ROLE);
+    }
+
+    /**
+     * Phase 2d is the reason P2–P5 survive a wipe: {@code reanalyzeAll} re-derives the model from the
+     * stored sentences, so if it did not normalise at the end, the next clean rebuild would lose the
+     * pattern abstractions entirely.  This pins the wiring, not the pass (that is
+     * {@code ModelSynthesisTest}'s job).
+     */
+    @Test
+    void reanalyzeAllNormalisesTheModelAsItsLastPhase() {
+        // given — one stored document whose sentences yield nothing, so only the orchestration matters
+        final DomainModel model = new DomainModel();
+        final Document document = mock(Document.class);
+        when(documents.listAll()).thenReturn(List.of(document));
+        when(document.getSentences()).thenReturn(List.of());
+        when(document.getDomainModel()).thenReturn(model);
+        when(domainModels.create()).thenReturn(model);
+        when(modelSynthesis.synthesize(model)).thenReturn(ModelSynthesis.SynthesisReport.NOTHING);
+
+        // when
+        final int reanalysed = ingestion.reanalyzeAll();
+
+        // then
+        assertThat(reanalysed).isEqualTo(1);
+        verify(modelSynthesis).synthesize(model);
     }
 
     /** The batch entry point visits every bundled {@code UC*.md} file. */
