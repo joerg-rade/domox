@@ -216,6 +216,13 @@ public class ClassCdd
      * {@link ModelContent#includedClasses(DomainModel)} adds every class that participates in a
      * material collaboration, on either end.</p>
      *
+     * <p><b>Parameters are deliberately not counted either, and they need no test of their own.</b>
+     * A parameter renders only inside its operation ({@link ResponsibilityCdd#toPlantUmlString()}), and
+     * that operation must itself be approved to appear — so an operation carrying approved parameters
+     * has already made this method true through {@link #approvedResponsibilities()}.  Counting
+     * {@link ResponsibilityCdd#approvedParameters()} here could not add a class, only imply that an
+     * unapproved operation might render.</p>
+     *
      * <p>What this method <em>does</em> pin down is the asymmetry that makes an empty box detectable:
      * a class can be approved while every one of its members was rejected, and then it carries no
      * content of its own — which, together with no relation, is what

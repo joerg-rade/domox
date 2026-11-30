@@ -10,6 +10,46 @@ The mechanics of the pass (MCP driver, `/mcp` 404 trap, TSV pre-flight):
 The pass that follows this one: `.clinerules/memory-bank/workflows/mcp-subdomain-pass.md`.
 **Date.** 2026-11-18. All counts read from the live `domox-db`.
 
+> ### ⚠️ EXECUTED 2026-11-28 — this plan has run; §1–§11 are the pre-run state
+>
+> The gate (TODO-01) and all five passes are **done**, on a clean rebuild. Read §1–§11 as the
+> *plan*; the *result* is here:
+>
+> | Type | Candidates | Reviewed | Approved |
+> |---|---|---|---|
+> | `ClassCdd` | 985 | 985 | 435 |
+> | `AttributeCdd` | 89 | 89 | 9 |
+> | `ResponsibilityCdd` | 193 | 193 | 85 |
+> | `CollaboratorCdd` | 253 | 253 | 91 |
+> | `ResponsibilityParameter` | 242 | 242 | 92 |
+> | **Total** | **1 762** | **1 762** | **712** |
+>
+> Rejected: 624 `NOT_RELEVANT`, 361 `WRONG_CANDIDATE_TYPE`, 39 `DUPLICATE`,
+> 26 `INSUFFICIENT_INFORMATION`. Zero candidates escaped the passes.
+>
+> **How the gate was run.** `scripts/wipe-derived-model.sql` (guarded, ordered, and it keeps the
+> NLP output) then `ro.py invoke domox.CorpusIngestion reanalyzeAll` — a new action that re-runs
+> Phase 1 (the rules, over the *stored* sentences) + Phase 2/2b/2c without re-invoking CoreNLP and
+> without creating a second `Document`. All six extraction fixes are verified live: no `Unknown`
+> class, TDR10 lexicon-gated (26 → 3 attributes), UML multiplicities (`1`, `*`), no metadata-noun
+> multiplicity, association verb labels (`customer (enroll in) class`), parameters de-duplicated
+> (509 → 242).
+>
+> **How the passes were decided.** The 1 762 judgements were **not** re-derived: 1 499 of them were
+> carried over from the previous pass by identity key, and only **263** needed fresh judgement
+> (16 classes, 5 attributes, and all 242 parameters — a type that had never been reviewed).
+> The keys, the traps, and the sub-domain reuse are in
+> `.clinerules/memory-bank/workflows/mcp-review-pipeline.md` §10.
+>
+> **Sub-domains.** The 10-area partition of the previous pass was restored (not the advisor's
+> one-cluster-per-use-case proposal); all 435 approved classes are assigned, 0 unassigned,
+> 0 orphans, 0 duplicate names.
+>
+> **Re-measured model** (`DomainModels#downloadPlantUml`, `kind=model`): **143 classes drawn**
+> (435 approved − 292 with neither approved content nor a material collaboration, per the
+> "no empty boxes" rule), 9 attribute lines, 84 operation lines (now *with parameters*), 52 edges.
+
+
 ---
 
 ## 1. Scope — what is still unreviewed

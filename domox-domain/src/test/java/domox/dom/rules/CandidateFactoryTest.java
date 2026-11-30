@@ -242,6 +242,37 @@ class CandidateFactoryTest {
         // then
         verify(mockResponsibilityCandidates).addParameter(provide, "reference", "String");
     }
+    /**
+     * The signature comes from the match that <em>created</em> the operation, and from no other.
+     * <p>
+     * The corpus states the same (actor, verb) in many sentences, and an operation is a single shared
+     * merge target: reading the parameters from every match that lands on it unions the objects of
+     * unrelated sentences — measured on the real model, {@code Groomer.offer} gathered 20 parameters
+     * from 24 sentences — which is an anti-pattern rather than a signature.  The owner and the return
+     * type already come from the creating match; this keeps the parameters with them.
+     */
+    @Test
+    void createCandidatesFrom_doesNotGrowTheSignatureFromALaterMatch() {
+        // given — the operation already exists, created by an earlier match
+        final Sentence sentence = sentenceWithId(11L);
+        final RuleMatch actionMatch = match("ResponsibilityCdd", "Offer", null, "Groomer");
+        actionMatch.setTypedDependency(dependencyIn(sentence));
+        sentence.addTypedDependency(objectDependency(sentence, "offer", "service"));
+
+        final ClassCdd groomer = new ClassCdd();
+        final ResponsibilityCdd offer = new ResponsibilityCdd();
+        when(mockClassCandidates.findOrCreate("Groomer", null)).thenReturn(groomer);
+        when(mockResponsibilityCandidates.findByCandidateName("Offer", null)).thenReturn(offer);
+        when(mockResponsibilityCandidates.findOrCreate("Offer", groomer, groomer, null)).thenReturn(offer);
+
+        // when
+        classUnderTest.createCandidatesFrom(Collections.singletonList(actionMatch));
+
+        // then — the existing operation keeps the signature it was created with
+        verify(mockResponsibilityCandidates, never()).addParameter(any(), anyString(), anyString());
+    }
+
+
 
     @Test
     void createCandidatesFrom_createsClassAssociationBetweenTwoClasses() {

@@ -213,6 +213,10 @@ public class ResponsibilityCandidates {
      * Idempotent on purpose: Phase 2 may be re-run over the same matches, and {@code findOrCreate}
      * returns the <em>existing</em> operation on a re-run — appending blindly would duplicate every
      * parameter on every pass.
+     * <p>
+     * The name comparison is <b>case-insensitive</b>: the parser emits the same noun both capitalised
+     * and not ({@code Product} / {@code product}), so a case-sensitive test let one object onto the
+     * parameter list twice under two spellings.
      *
      * @param responsibility the operation the parameter belongs to (ignored when {@code null})
      * @param name           the parameter name, as the sentence states it
@@ -226,7 +230,7 @@ public class ResponsibilityCandidates {
             return null;
         }
         final ResponsibilityParameter existing = responsibility.inputTypeList.stream()
-                .filter(parameter -> name.equals(parameter.getCandidateName()))
+                .filter(parameter -> name.equalsIgnoreCase(parameter.getCandidateName()))
                 .findFirst()
                 .orElse(null);
         if (existing != null) {

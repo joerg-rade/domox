@@ -81,6 +81,7 @@ DEADLINE=$((SECONDS + WAIT))
 while [ ! -s "$EXITFILE" ]; do
   if [ "$SECONDS" -ge "$DEADLINE" ]; then
     echo "run-bg: STILL RUNNING after ${WAIT}s — poll it (no sleep loop needed):"
+    echo "run-bg:   bash scripts/wait-for-bg.sh $LOG --wait 25   # bounded wait: exit code + tail"
     echo "run-bg:   tail -40 $LOG"
     echo "run-bg:   cat $EXITFILE        # empty until it finishes, then its exit code"
     [ -n "$PATTERN" ] && echo "run-bg:   grep -E '$PATTERN' $LOG"

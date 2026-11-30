@@ -46,6 +46,11 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   TODOs (TODO-01, 03–08) joined to the full per-pass method, policies, driver, SQL and source map** →
   `docs/scratch_pad/REVIEW_PLAYBOOK.md` — the consolidated one-file entry point; it is *derived*, so its
   §8 source map names what owns each fact.
+- **MCP server — authoring a tool / prompt / resource** → `.clinerules/memory-bank/technical/MCP.md`
+  (verified: the annotations are `org.springaicommunity.mcp.annotation.*`, only `McpTool`/`McpResource`/
+  `McpPrompt`/`McpComplete` are scanned, registration is automatic, the `protocol` key, the
+  `src/main/resources` packaging rule for bundled skill text, and `scripts/mcp.py` to probe a running
+  server). *Using* the review tools is the runbook above, not this.
 - **Domain-modeling (CRC) extraction rules** → `.clinerules/crc_domain_modeling_guide.md` (full guide: `docs/domain-modeling/crc-guide.md`)
 - **Run the app & confirm boot** → use `bash scripts/run-app.sh [--spring.args…]`. It does the three
   things that are easy to get wrong, in order: (1) `install`s `domox-domain`/`domox-adapter` into
@@ -58,7 +63,9 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   `curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/` (expect 200); MCP endpoint:
   `curl -s -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8080/mcp` (expect 200; 404 = the
   `spring.ai.mcp.server.protocol` key issue, see
-  `.clinerules/memory-bank/workflows/mcp-review-pipeline.md`).
+  `.clinerules/memory-bank/workflows/mcp-review-pipeline.md`). To read what the endpoint actually
+  serves (tools, prompts, resources), use `python3 scripts/mcp.py list` rather than hand-rolling the
+  `initialize` + SSE unwrap — see `.clinerules/memory-bank/technical/MCP.md`.
 - **Stop the app** → `bash scripts/stop-app.sh [port…]` (default 8080). It resolves the PID by port.
   **Never `pkill -f <pattern>`**: the pattern also matches the shell running the `pkill` — its own
   command line contains it — so it SIGTERMs the caller and the output is lost (happened twice).
@@ -204,15 +211,19 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 11 steps (schema drift, layout XML, script
-syntax, dependency alignment, mermaid styling, doc drift, enforcer rules by execution id
+Quick checks after a change: run `bash scripts/check.sh` — all 12 steps (schema drift, layout XML, script
+syntax, unused Java imports, dependency alignment, mermaid styling, doc drift, enforcer rules by execution id
 (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, four headless-browser
 renders, a webjar probe against the running app, and the metamodel guardrail). That is what CI runs in
 `.github/workflows/ci.yml` plus two local-only steps (schema drift, doc drift). Two cheaper tiers:
-`bash scripts/check.sh --units` — steps 1–8, the iteration gate: no browser, no running instance, no
-container, ~1 min; and `bash scripts/check.sh --quick` — the six instant, Maven-free steps (drift, layout
-XML, .mjs/.py syntax, dependency alignment, mermaid styling, doc drift), which is what the pre-commit hook
-runs.
+`bash scripts/check.sh --units` — steps 1–9, the iteration gate: no browser, no running instance, no
+container, ~1 min; and `bash scripts/check.sh --quick` — the seven instant, Maven-free steps (drift, layout
+XML, .mjs/.py syntax, Java imports, dependency alignment, mermaid styling, doc drift), which is what the
+pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a step is
+one edit — this sentence's count is the only prose to update. The instance-facing steps (the four renders,
+the webjar probe) hit **whatever answers on :8080**: a stale build passes them, so restart
+(`bash scripts/run-app.sh`) if the app itself changed. And skip `--units` if a full run is coming anyway —
+it repeats steps 1–9.
 
 # Shell Execution Formatting Rules
 

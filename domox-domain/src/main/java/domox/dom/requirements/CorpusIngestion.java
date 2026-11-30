@@ -235,4 +235,46 @@ public class CorpusIngestion {
         document.setSentences(sentences);
         return document;
     }
+
+    // ======================================================================
+    // Re-analysis of an already-loaded corpus (no NLP call, no new Document)
+    // ======================================================================
+
+    /**
+     * Re-runs the analysis pipeline — Phase 1 (TDR rule matching) → Phase 2 (candidate
+     * creation) → Phase 2b (archetype classification) → Phase 2c (late-binding resolution) —
+     * over every {@link Document} already stored in the corpus, <em>without</em> re-invoking
+     * the NLP service and <em>without</em> creating a second {@link Document}.
+     *
+     * <p><b>Why this exists.</b> The extraction rules change far more often than the corpus
+     * does, and re-parsing 15 documents through CoreNLP just to pick up a rule change is both
+     * slow and pointless: the sentences and their typed dependencies are already persisted,
+     * and Phase 1 reads them from there.  This is the re-analysis entry point the review plan
+     * calls <em>TODO-01</em>, and it is what makes a clean rebuild of the model possible after
+     * a rule or factory fix.</p>
+     *
+     * <p><b>Clear the previous derivation first.</b> {@code RuleMatches#create} de-duplicates
+     * by match signature and returns the <em>already-stored</em> row when the signature
+     * repeats, and {@code CandidateFactory} resolves candidates with
+     * {@code findOrCreate(name, model)}.  So on its own this action re-derives exactly the
+     * model that is already there.  To make a rule change take effect the derived state must
+     * be gone first — run {@code scripts/wipe-derived-model.sql} before this action.</p>
+     *
+     * <p>Re-analysis lands in the corpus' <em>existing</em> {@link DomainModel}, so the model
+     * row (and everything that hangs off a candidate id) is preserved across a re-run.</p>
+     *
+     * @return the number of documents re-analysed
+     */
+    @Action(semantics = SemanticsOf.IDEMPOTENT)
+    @ActionLayout(named = "Re-run Analysis (Phase 1+2)")
+    public int reanalyzeAll() {
+        final List<Document> storedDocuments = documents.listAll();
+        log.info("Re-analysing {} stored document(s) from their persisted sentences.", storedDocuments.size());
+        for (final Document document : storedDocuments) {
+            analyzeDocument(document);
+        }
+        log.info("Re-analysis complete for {} document(s).", storedDocuments.size());
+        return storedDocuments.size();
+    }
+
 }

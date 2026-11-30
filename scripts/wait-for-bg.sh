@@ -22,7 +22,7 @@
 # the tool's 30 s cap.
 #
 # Output: the exit code and the tail (or the --grep matches), or "still running" plus the last progress
-# line (check.sh prints "===> n/11 …") and the poll hint.  Exit codes: the command's own; 124 when still
+# line (check.sh prints "===> n/N …") and the poll hint.  Exit codes: the command's own; 124 when still
 # running (like `timeout`); 2 for a usage error.
 set -uo pipefail
 
@@ -58,14 +58,14 @@ if [ ! -f "$LOG" ] && [ ! -f "$EXITFILE" ]; then
   exit 2
 fi
 
-# The last progress line, if the run prints one (check.sh prints "===> n/11 …") — the answer to "how far?".
+# The last progress line, if the run prints one (check.sh prints "===> n/N …") — the answer to "how far?".
 progress() { grep -E '^===> [0-9]+/[0-9]+ ' "$LOG" 2>/dev/null | tail -1; }
 
 DEADLINE=$((SECONDS + WAIT))
 while [ ! -s "$EXITFILE" ]; do
   if [ "$SECONDS" -ge "$DEADLINE" ]; then
     echo "wait-for-bg: STILL RUNNING after ${WAIT}s — call the same command again, no sleep:"
-    echo "wait-for-bg:   bash scripts/wait-for-bg.sh $LOG"
+    echo "wait-for-bg:   bash scripts/wait-for-bg.sh $LOG --wait 25"
     line="$(progress)"
     [ -n "$line" ] && echo "wait-for-bg:   $line"
     exit 124

@@ -64,8 +64,8 @@ class DomainModelsTest {
         attributeList.add(approved(new AttributeCdd("property2", "Integer")));
 
         final List<ResponsibilityParameter> inputTypeList = new ArrayList<>();
-        inputTypeList.add(new ResponsibilityParameter("venirIci", "String"));
-        inputTypeList.add(new ResponsibilityParameter("toutSuit", "Boolean"));
+        inputTypeList.add(approved(new ResponsibilityParameter("venirIci", "String")));
+        inputTypeList.add(approved(new ResponsibilityParameter("toutSuit", "Boolean")));
         final String outputType = Integer.class.getSimpleName();
         final List<ResponsibilityCdd> responsibilityList = new ArrayList<>();
         responsibilityList.add(approved(new ResponsibilityCdd("ordre", inputTypeList, outputType)));

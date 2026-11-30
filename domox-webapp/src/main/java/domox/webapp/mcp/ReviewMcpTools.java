@@ -58,7 +58,9 @@ public class ReviewMcpTools {
                     Returns the next class-diagram candidate that still needs to be reviewed,
                     together with its rule-match evidence (including the quoted source sentence text),
                     or a message stating that none remain. Call this first to fetch a candidate,
-                    then decide whether to approve or reject it.""")
+                    then decide whether to approve or reject it.
+                    For the modelling vocabulary behind a decision (Party/Accountability, Observation,
+                    Quantity, knowledge vs operational level) read the 'analysis-patterns' prompt first.""")
     public NextCandidateResult nextCandidateForReview() {
         return transactionTemplate.execute(status -> NextCandidateResult.of(reviews.nextUnprocessed()));
     }

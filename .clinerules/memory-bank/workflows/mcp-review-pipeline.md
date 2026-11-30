@@ -252,6 +252,12 @@ GROUP BY t.type, r.status ORDER BY 1,2;
 
 ## 7. Phase 3 — MCP write driver
 
+> **For anything other than the bulk loop below, use `scripts/mcp.py`** — it does the `initialize`, the
+> `Mcp-Session-Id` replay and the SSE unwrap for you:
+> `python3 scripts/mcp.py list` / `call <tool> k=v …` / `prompt <name>` / `read <uri>`. The driver below
+> stays here because it is a *batch*: one session, hundreds of calls, its own result log. Authoring
+> facts and the endpoint's four gotchas → `.clinerules/memory-bank/technical/MCP.md`.
+
 Write `/tmp/decisions.tsv`: `id<TAB>APPROVE<TAB>` *or* `id<TAB>REJECT<TAB>RATIONALE`
 (trailing tab after APPROVE). **Pre-flight validation before sending anything:**
 ```bash
@@ -277,16 +283,33 @@ SID=$(curl -sS -D - -o /dev/null -X POST "$MC" -H "$H1" -H "$H2" -H "$HP" \
 echo "SESSION=$SID" >&2
 : > /tmp/review_results.log
 i=0
-while IFS=$'\t' read -r id act rat why; do
-  [ -n "$id" ] || continue
+# ⚠️ TRAP 1 — do NOT parse the row with `IFS=$'\t' read -r id act rat why`.
+# Tab is IFS *whitespace*, so bash COLLAPSES runs of tabs: the APPROVE row `id\tAPPROVE\t\treason`
+# (empty rationale column) parses as why="" and EVERY approval is refused with
+# "A reason is required" — while every rejection succeeds, which reads as an approve-specific bug.
+# `cut -f` keeps empty fields.  (Cost: one full pass re-run.)
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  id=$(printf '%s' "$line" | cut -f1)
+  act=$(printf '%s' "$line" | cut -f2)
+  rat=$(printf '%s' "$line" | cut -f3)
+  why=$(printf '%s' "$line" | cut -f4)
   i=$((i+1))
+  # ⚠️ TRAP 2 — JSON-escape the free text, and check the HTTP status.
+  # A `"` inside a reason (e.g. `the verb "stocks" misread as a noun`) makes the payload malformed;
+  # the call fails at the protocol level with an error body that does NOT match the
+  # `isError`/`error` fail-pattern below, so the driver logged `ok` for three candidates that were
+  # never reviewed.  They were only found by the §8 count check — which is why §8 is mandatory.
+  jesc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  rat_e=$(jesc "$rat"); why_e=$(jesc "$why")
   if [ "$act" = APPROVE ]; then
-    payload="{\"jsonrpc\":\"2.0\",\"id\":$((i+100)),\"method\":\"tools/call\",\"params\":{\"name\":\"approveCandidate\",\"arguments\":{\"candidateId\":$id,\"reason\":\"$why\"}}}"
+    payload="{\"jsonrpc\":\"2.0\",\"id\":$((i+100)),\"method\":\"tools/call\",\"params\":{\"name\":\"approveCandidate\",\"arguments\":{\"candidateId\":$id,\"reason\":\"$why_e\"}}}"
   else
-    payload="{\"jsonrpc\":\"2.0\",\"id\":$((i+100)),\"method\":\"tools/call\",\"params\":{\"name\":\"rejectCandidate\",\"arguments\":{\"candidateId\":$id,\"rationale\":\"$rat\",\"reason\":\"$why\"}}}"
+    payload="{\"jsonrpc\":\"2.0\",\"id\":$((i+100)),\"method\":\"tools/call\",\"params\":{\"name\":\"rejectCandidate\",\"arguments\":{\"candidateId\":$id,\"rationale\":\"$rat_e\",\"reason\":\"$why_e\"}}}"
   fi
-  out=$(curl -sS -X POST "$MC" -H "$H1" -H "$H2" -H "$HP" -H "Mcp-Session-Id: $SID" --data-binary "$payload" 2>&1)
-  if printf '%s' "$out" | grep -qE '"isError":true|"error"|event:error'; then
+  out=$(curl -sS -w '\nHTTP=%{http_code}' -X POST "$MC" -H "$H1" -H "$H2" -H "$HP" -H "Mcp-Session-Id: $SID" --data-binary "$payload" 2>&1)
+  code=$(printf '%s' "$out" | sed -n 's/.*HTTP=\([0-9]*\)$/\1/p')
+  if [ "$code" != "200" ] || printf '%s' "$out" | grep -qE '"isError":true|"error"|event:error'; then
     echo "FAIL id=$id act=$act :: $(printf '%s' "$out" | tr '\n' ' ' | head -c 400)" >> /tmp/review_results.log
   else
     echo "ok id=$id act=$act" >> /tmp/review_results.log
@@ -318,7 +341,58 @@ Fix a straggler by calling the tool directly for just that id.
 
 ## 9. Quick pitfalls recap
 - **Newline swallowing** when appending lines to a TSV that lacks a trailing newline → two records merge onto one line; validate with `tail -c1 | od`.
+- **`IFS=$'\t' read` collapses empty columns** → every APPROVE refused with *"A reason is required"*. Split with `cut -f` (§7 TRAP 1).
+- **An unescaped `"` in a `reason`** makes the payload malformed *and* dodges the driver's fail-pattern → candidates silently unreviewed. JSON-escape it and check the HTTP code (§7 TRAP 2); the §8 count check is what catches it.
 - **`/mcp` 404** = `protocol:` key missing/misnamed (§3).
 - **Data in per-type tables**, not `candidate` / `public` legacy tables (§2.1).
 - **driver `ok` ≠ success**; rely on DB verification (§8).
 - **Maven/Java/cmds**: source SDKMAN first; use `docker exec domox-db psql -U postgres -d postgres -c "..."` for all DB work (see `commands.md`).
+
+---
+
+## 10. Re-running a pass after an extraction change (the cheap route)
+
+A review pass is hundreds of judgements. When the extraction changes (a rule fix, a new candidate
+type) the passes must be re-run — but the **decisions should be carried over, not re-derived**: the
+prior answer to *"is this a real domain concept?"* does not change because a different rule fired.
+Only genuinely new candidates need a fresh judgement. Measured on the 2026-11-28 clean rebuild:
+
+| Pass | Candidates | Carried over | Fresh (needed judgement) |
+|---|---|---|---|
+| 1 classes | 985 | 969 by **name** | 16 |
+| 2 attributes | 89 | 84 by **(owner, name)** | 5 |
+| 3 responsibilities | 193 | 193 by **name** | 0 |
+| 4 collaborators | 253 | 253 by **(type, source, target)** | 0 |
+| 5 parameters | 242 | 0 — a new type | 242 |
+
+**The identity key is per type, and getting it wrong is the whole problem:**
+
+- **`name`** for a class (the class name *is* its identity) and for a responsibility.
+- **(owner, name)** for an attribute — `status`, `date`, `size`, `fee` each appear on several owners,
+  so a name-only key would apply one owner's decision to another's.
+- **(type, source, target)** for a collaborator — the endpoint pair, not the `A_B` display name.
+- **`name` even though the owner moved** for a responsibility: FIX-3d deliberately re-pointed the
+  owner at the sentence's actor, so an (owner, name) key finds nothing. Verify the name has no
+  conflicting prior decision before using it (`193` of `193` had none).
+
+**Where the old decisions are.** Take the backup *before* wiping — `bash scripts/db-backup.sh`
+writes `analysis-reviews.tsv` (every decision, joined to its candidate name and type) plus
+`analysis-subdomains.tsv` / `analysis-assignments.tsv`. For the keys that need the old *rows*
+(attribute owner, collaborator endpoints) restore the dump into a scratch database and query it:
+
+```bash
+docker exec domox-db psql -U postgres -d postgres -q -c 'CREATE DATABASE domox_prewipe;'
+docker exec -i domox-db pg_restore -U postgres -d domox_prewipe --no-owner --no-privileges \
+    < backups/latest/domox-schema.dump
+```
+
+**Reuse the sub-domain partition too** — it is a business judgement already made. The advisor's
+`suggestSubDomains()` proposes **one cluster per use case** (15 for this corpus); the runbook's §5
+says that is wrong (`UC02`+`UC06`+`UC07`+`UC12` are one area, `UC01`+`UC08`+`UC09`+`UC15` another).
+Restore the prior `subdomain` rows and their assignments by name and judge only the new classes.
+
+**Finally, re-measure the model** — and read the number the right way. `DomainModels#downloadPlantUml`
+renders `ModelContent.includedClasses()`, i.e. **approved** classes that either carry approved content
+of their own or are an end of a material collaboration (the "no empty boxes" rule). So the class count
+in the `.puml` is the *drawn* count, not the approved count: 435 approved → **143 drawn**, 292 approved
+classes being empty and unconnected.

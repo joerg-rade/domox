@@ -56,6 +56,12 @@ jobs:
           for f in scripts/*.py; do
             python3 -m py_compile "$f" || exit 1
           done
+      # javac never reports an unused import and this build has no Java linter, so an edit that stops
+      # using a type leaves the import behind silently — the file still compiles and every test still
+      # passes.  Mirrors check.sh (the "Java imports" step).  A narrow maven-checkstyle-plugin was
+      # rejected: it is in no pom and not in the local ~/.m2, and this build is offline.
+      - name: Java import hygiene (no unused import left behind)
+        run: python3 scripts/check-java-imports.py
       # Causeway silently discards a *.layout.xml that breaks its structural rules (the page then
       # falls back to the span-4 default grid, with only a buried boot-log ERROR as evidence).
       - name: Layout XML structure (unreferencedCollections marker, properties inside fieldSets)

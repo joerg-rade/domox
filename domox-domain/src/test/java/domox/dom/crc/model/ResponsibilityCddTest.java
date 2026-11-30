@@ -17,15 +17,34 @@ import static org.assertj.core.api.Assertions.assertThat;
  * parameters never got one. These cases pin the PlantUML shape (an operation is
  * {@code name(param: Type, …)} with the return type <em>omitted</em> for {@code void}) and the
  * null-tolerance of a hand-built instance.</p>
+ *
+ * <p>The operation line is also <b>review-aware</b>: it renders {@link
+ * ResponsibilityCdd#approvedParameters()} only, so a parameter that was never reviewed — or was
+ * rejected — does not appear in the signature of an approved operation
+ * ({@code ANALYSIS_PATTERNS_REVIEW.md} §8.1, finding 9: the review was inert because nothing read
+ * it). The helper below therefore builds <em>approved</em> parameters; {@code
+ * rendersOnlyApprovedParameters} pins the filter and {@code rendersNoParameterUntilItIsReviewed}
+ * pins the consequence.</p>
  */
 class ResponsibilityCddTest {
 
-    private static List<ResponsibilityParameter> parameters(final String... nameTypePairs) {
+    /** The parameters of an operation as the export may render them — each one reviewed and approved. */
+    private static List<ResponsibilityParameter> approvedParameters(final String... nameTypePairs) {
         final List<ResponsibilityParameter> parameters = new ArrayList<>();
         for (int i = 0; i < nameTypePairs.length; i += 2) {
-            parameters.add(new ResponsibilityParameter(nameTypePairs[i], nameTypePairs[i + 1]));
+            parameters.add(approved(new ResponsibilityParameter(nameTypePairs[i], nameTypePairs[i + 1])));
         }
         return parameters;
+    }
+
+    /** Approves a candidate by attaching an {@code APPROVED} review to it. */
+    private static <T extends Candidate> T approved(final T candidate) {
+        final Review review = new Review();
+        review.setCandidate(candidate);
+        review.setStatus(ReviewStatus.APPROVED);
+        review.setUser("agent");
+        candidate.getReviews().add(review);
+        return candidate;
     }
 
     @Test
@@ -40,7 +59,7 @@ class ResponsibilityCddTest {
     @Test
     void rendersASingleParameter() {
         final ResponsibilityCdd notify =
-                new ResponsibilityCdd("notify", parameters("message", "String"), "void");
+                new ResponsibilityCdd("notify", approvedParameters("message", "String"), "void");
 
         assertThat(notify.toPlantUmlString()).isEqualTo("notify(message: String)");
     }
@@ -48,9 +67,50 @@ class ResponsibilityCddTest {
     @Test
     void rendersSeveralParametersCommaSeparated() {
         final ResponsibilityCdd order =
-                new ResponsibilityCdd("order", parameters("pet", "Pet", "quantity", "int"), "void");
+                new ResponsibilityCdd("order", approvedParameters("pet", "Pet", "quantity", "int"), "void");
 
         assertThat(order.toPlantUmlString()).isEqualTo("order(pet: Pet, quantity: int)");
+    }
+
+    /**
+     * The P9(a) contract: the render reads the approved subset, exactly as
+     * {@link ClassCdd#approvedAttributes()} does for attributes — so a rejected parameter and a
+     * parameter that was never reviewed both stay out of an approved operation's signature.
+     */
+    @Test
+    void rendersOnlyApprovedParameters() {
+        // given — one approved parameter, one rejected, one never reviewed
+        final ResponsibilityParameter kept = approved(new ResponsibilityParameter("pet", "Pet"));
+        final ResponsibilityParameter rejected = new ResponsibilityParameter("refund", "Money");
+        final Review rejection = new Review();
+        rejection.setCandidate(rejected);
+        rejection.setStatus(ReviewStatus.REJECTED);
+        final ResponsibilityParameter untouched = new ResponsibilityParameter("credit", "Money");
+
+        final ResponsibilityCdd order = new ResponsibilityCdd(
+                "order", List.of(kept, rejected, untouched), "void");
+
+        // when
+        final String plantUml = order.toPlantUmlString();
+
+        // then
+        assertThat(plantUml).isEqualTo("order(pet: Pet)");
+        assertThat(order.approvedParameters()).containsExactly(kept);
+    }
+
+    /**
+     * The consequence of gating, pinned deliberately: {@code isApproved()} is false for a candidate
+     * with no reviews at all, so an unreviewed parameter does not render. A model whose parameters
+     * have never been decided therefore shows parameterless signatures — the same shape the
+     * attribute and responsibility filters produced when they landed.
+     */
+    @Test
+    void rendersNoParameterUntilItIsReviewed() {
+        final ResponsibilityCdd order =
+                new ResponsibilityCdd("order", List.of(new ResponsibilityParameter("pet", "Pet")), "void");
+
+        assertThat(order.approvedParameters()).isEmpty();
+        assertThat(order.toPlantUmlString()).isEqualTo("order()");
     }
 
     @Test
@@ -90,7 +150,7 @@ class ResponsibilityCddTest {
     void acceptsAnImmutableParameterList() {
         final ResponsibilityCdd browse = new ResponsibilityCdd("browse", List.of(), "void");
 
-        browse.inputTypeList.add(new ResponsibilityParameter("pet", "Pet"));
+        browse.inputTypeList.add(approved(new ResponsibilityParameter("pet", "Pet")));
 
         assertThat(browse.toPlantUmlString()).isEqualTo("browse(pet: Pet)");
     }

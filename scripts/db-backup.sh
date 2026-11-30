@@ -114,10 +114,10 @@ SELECT r.candidate_id AS candidate_id,
        r.username AS reviewer,
        r.createdat AS decided_at
 FROM domox.review r
-LEFT JOIN domox.classcdd       cl ON cl.id = r.candidate_id
-LEFT JOIN domox.actioncdd      ac ON ac.id = r.candidate_id
-LEFT JOIN domox.propertycdd    pr ON pr.id = r.candidate_id
-LEFT JOIN domox.associationcdd ag ON ag.id = r.candidate_id
+LEFT JOIN domox.classcdd             cl ON cl.id = r.candidate_id
+LEFT JOIN domox.attributecdd         ac ON ac.id = r.candidate_id
+LEFT JOIN domox.responsibilitycdd    pr ON pr.id = r.candidate_id
+LEFT JOIN domox.collaboratorcdd      ag ON ag.id = r.candidate_id
 ORDER BY r.candidate_id
 SQL
 )"
@@ -154,9 +154,10 @@ UNION ALL SELECT 'review REJECTED', count(*)::text FROM domox.review WHERE statu
 UNION ALL SELECT 'subdomain', count(*)::text FROM domox.subdomain
 UNION ALL SELECT 'classcdd', count(*)::text FROM domox.classcdd
 UNION ALL SELECT 'classcdd assigned to a subdomain', count(*)::text FROM domox.classcdd WHERE subdomain_id IS NOT NULL
-UNION ALL SELECT 'actioncdd', count(*)::text FROM domox.actioncdd
-UNION ALL SELECT 'propertycdd', count(*)::text FROM domox.propertycdd
-UNION ALL SELECT 'associationcdd', count(*)::text FROM domox.associationcdd
+UNION ALL SELECT 'attributecdd', count(*)::text FROM domox.attributecdd
+UNION ALL SELECT 'responsibilitycdd', count(*)::text FROM domox.responsibilitycdd
+UNION ALL SELECT 'collaboratorcdd', count(*)::text FROM domox.collaboratorcdd
+UNION ALL SELECT 'responsibilityparameter', count(*)::text FROM domox.responsibilityparameter
 UNION ALL SELECT 'rulematch', count(*)::text FROM domox.rulematch
 UNION ALL SELECT 'sentence', count(*)::text FROM domox.sentence
 UNION ALL SELECT 'document', count(*)::text FROM domox.document
@@ -234,7 +235,10 @@ From the plain SQL instead (no pg_restore, and portable across pg_dump major ver
   Re-take with \`--all\` if you want the whole database.
 - The dumps use \`--no-owner --no-privileges\`, so they restore under any role.
 - \`domox.candidate\` (the TABLE_PER_CLASS base) is EMPTY by design — the real rows live in
-  \`classcdd\` / \`actioncdd\` / \`propertycdd\` / \`associationcdd\`. Query those, never the base.
+  \`classcdd\` / \`attributecdd\` / \`responsibilitycdd\` / \`collaboratorcdd\` (and
+  \`responsibilityparameter\`). Query those, never the base.  (These were called
+  \`propertycdd\` / \`actioncdd\` / \`associationcdd\` / \`parametercdd\` before the 2026-10 CRC
+  rename completed on the persistence side — \`scripts/migrate-crc-persisted-names.sql\`.)
 - \`subdomain.classification\` is a column added after that table was first created, and
   EclipseLink's \`create-tables\` never ALTERs. A database older than that change needs:
   \`ALTER TABLE domox.SubDomain ADD COLUMN classification VARCHAR(255) NOT NULL DEFAULT 'UNCLASSIFIED';\`
@@ -254,7 +258,7 @@ if [ "$RESTORE_CHECK" = 1 ]; then
     exit 1
   fi
   rc=0
-  for t in review subdomain classcdd actioncdd propertycdd associationcdd rulematch sentence document; do
+  for t in review subdomain classcdd attributecdd responsibilitycdd collaboratorcdd responsibilityparameter rulematch sentence document; do
     live="$(psql_q "SELECT count(*) FROM $SCHEMA.$t")"
     back="$(docker exec "$CONTAINER" psql -U "$DBUSER" -d "$SCRATCH" -tA -c "SELECT count(*) FROM $SCHEMA.$t")"
     if [ "$live" = "$back" ]; then

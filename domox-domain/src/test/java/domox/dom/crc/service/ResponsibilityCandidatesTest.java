@@ -89,6 +89,26 @@ class ResponsibilityCandidatesTest {
         verify(factoryService, never()).detachedEntity(any());
     }
 
+    /**
+     * The parser emits the same noun both capitalised and not ({@code Product} / {@code product}), so
+     * the same object must not reach the parameter list twice under two spellings.
+     */
+    @Test
+    void doesNotAddTheSameParameterTwiceInADifferentCase() {
+        // given — the operation already carries "Product"
+        final ResponsibilityCdd browse = new ResponsibilityCdd("browse", List.of(), "void");
+        final ResponsibilityParameter existing = new ResponsibilityParameter("Product", "Product");
+        browse.inputTypeList.add(existing);
+
+        // when — a later match states the same noun lower-cased
+        final ResponsibilityParameter parameter = classUnderTest.addParameter(browse, "product", "Product");
+
+        // then
+        assertThat(parameter).isSameAs(existing);
+        assertThat(browse.inputTypeList).hasSize(1);
+        verify(factoryService, never()).detachedEntity(any());
+    }
+
     @Test
     void ignoresANullOperationOrANullName() {
         final ResponsibilityCdd browse = new ResponsibilityCdd("browse", List.of(), "void");

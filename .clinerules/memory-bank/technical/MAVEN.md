@@ -41,4 +41,13 @@ disable-model-invocation: true
   To run it **alone**, select it by execution id:
   `mvn -o -B enforcer:enforce@enforce-constraints`. A bare `mvn enforcer:enforce` ignores the
   execution's `<configuration>` and runs **no rules at all** — a guardrail reporting "passed" while
-  checking nothing. `scripts/check.sh` step 7/11 uses the `@enforce-constraints` form.
+  checking nothing. `scripts/check.sh`'s "Enforcer rules" step uses the `@enforce-constraints` form.
+
+- **`-Dmaven.compiler.compilerArgument=…` is silently IGNORED** (verified 2026-11):
+  `mvn -B -pl domox-domain clean compile -Dmaven.compiler.compilerArgument=-Xbogus
+  -Dmaven.build.cache.enabled=false` → **BUILD SUCCESS**. The property is not bound to the compiler
+  plugin's `compilerArgument` at 3.14.0, and Maven warns about nothing it does not recognise, so a
+  `-Xlint:all` sweep run that way inspects nothing and still looks green. (A near-miss that makes this
+  hard to notice: *without* `clean`, the log reads `Nothing to compile - all classes are up to date`,
+  which proves even less.) Put compiler flags in the plugin `<configuration>` (`<compilerArgs>`), and
+  size a linting effort from a real report rather than from CLI warnings.

@@ -207,23 +207,30 @@ unassigned** — the pass's own completion criterion was already met and it corr
 ---
 ## 3. Summary — every open item
 
+> **Closed 2026-11-28 (clean rebuild)** — TODO-01 and TODO-03…08 all landed: the Phase-1/2 re-run
+> (via `scripts/wipe-derived-model.sql` + the new `domox.CorpusIngestion reanalyzeAll` action),
+> then all five review passes (1 762 candidates / 1 762 reviewed / 712 approved), the sub-domain
+> pass (10 areas, 435 approved classes, 0 unassigned) and the model re-measure. See
+> `docs/scratch_pad/MODEL_REVIEW_PLAN.md`'s status block.
+
 | ID | Area | Issue (one line) | Pri | Effort | Risk |
 |---|---|---|---|---|---|
-| **TODO-01** | Review pipeline | Phase-1/2 re-run on the whole corpus — the gate for every review pass | **P0** | M | **High** |
-| **TODO-03** | Review pipeline | Pass 1 — review **769** `ClassCdd` candidates | **P1** | L | High |
-| **TODO-04** | Review pipeline | Pass 2 — review **100** `AttributeCdd` + record the vocabulary (feeds FIX-6c) | P2 | M | Medium |
-| **TODO-05** | Review pipeline | Pass 3 — review **100** `ResponsibilityCdd` + confirm the owner-correctness column | P2 | M | Medium |
-| **TODO-06** | Review pipeline | Pass 4 — review **237** `CollaboratorCdd` (last: needs both ends approved) | P2 | M | Medium |
-| **TODO-07** | Review pipeline | Sub-domain pass for the newly approved classes | P2 | S | Low |
-| **TODO-08** | Review pipeline | Re-measure the UML diagram and update the readiness review | P2 | S | Medium |
+| ~~**TODO-01**~~ | Review pipeline | ~~Phase-1/2 re-run on the whole corpus — the gate for every review pass~~ **done 2026-11-28** | ~~P0~~ | M | ~~High~~ |
+| ~~**TODO-03**~~ | Review pipeline | ~~Pass 1 — review `ClassCdd` candidates~~ **done: 985 reviewed, 435 approved** | ~~P1~~ | L | ~~High~~ |
+| ~~**TODO-04**~~ | Review pipeline | ~~Pass 2 — review `AttributeCdd` + record the vocabulary~~ **done: 89 reviewed, 9 approved** | ~~P2~~ | M | ~~Medium~~ |
+| ~~**TODO-05**~~ | Review pipeline | ~~Pass 3 — review `ResponsibilityCdd`~~ **done: 193 reviewed, 85 approved** | ~~P2~~ | M | ~~Medium~~ |
+| ~~**TODO-06**~~ | Review pipeline | ~~Pass 4 — review `CollaboratorCdd`~~ **done: 253 reviewed, 91 approved** | ~~P2~~ | M | ~~Medium~~ |
+| ~~**TODO-07**~~ | Review pipeline | ~~Sub-domain pass for the newly approved classes~~ **done: 10 sub-domains, 0 unassigned** | ~~P2~~ | S | ~~Low~~ |
+| ~~**TODO-08**~~ | Review pipeline | ~~Re-measure the UML diagram~~ **done: 143 drawn classes, 9 attrs, 84 ops, 52 edges** | ~~P2~~ | S | ~~Medium~~ |
 | **TODO-25** | Capability | MCP-exposed pattern repositories + completion tools (gist already loaded) | P3 | L | Low |
 | **TODO-26** | Capability | "Suggest missing model elements" (DoMoX only reviews what exists) | P3 | XL | Low |
 | **TODO-27** | Capability | Event-detection rules (`EVENTS.md`) not implemented | P3 | L | Low |
 | **TODO-28** | Capability | The "(future)" association patterns in `association-type-categorization.md` | P3 | M | Low |
 | **TODO-29** | Capability | Generalization literature gaps + the stale "not yet implemented" Group-6 header | P3 | M | Low |
 
-**Counts.** 12 open items — 1 × P0, 1 × P1, 5 × P2, 5 × P3. (Nineteen further items — TODO-02, 09, 10,
-11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 30, 31 — were closed 2026-11-19/20; see the header.)
+**Counts.** 5 open items — 5 × P3. (TODO-01 and TODO-03…08 were the last non-P3 items; they closed
+2026-11-28. Nineteen further items — TODO-02, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+22, 23, 24, 30, 31 — were closed 2026-11-19/20; see the header.)
 
 **Type names.** The four candidate types are named after the CRC guide's elements: `ClassCdd`,
 `AttributeCdd` (was `PropertyCdd`), `ResponsibilityCdd` (was `ActionCdd`), `CollaboratorCdd` (was

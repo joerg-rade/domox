@@ -15,6 +15,7 @@ import org.apache.causeway.applib.annotation.Collection;
 import org.apache.causeway.applib.annotation.DomainObject;
 import org.apache.causeway.applib.annotation.DomainObjectLayout;
 import org.apache.causeway.applib.annotation.Editing;
+import org.apache.causeway.applib.annotation.Programmatic;
 import org.apache.causeway.applib.annotation.Property;
 import org.apache.causeway.applib.annotation.Publishing;
 import org.jetbrains.annotations.NotNull;
@@ -111,29 +112,59 @@ public class ResponsibilityCdd
 
     /**
      * Renders this responsibility as a PlantUML operation line, e.g. {@code browse()} or
-     * {@code notify(message: String)}.
-     * <p>
-     * The closing parenthesis is appended <em>unconditionally</em>: the previous implementation only
+     * {@code notify(message: String)} — <b>review-aware</b>: only the parameters that are part of
+     * the assembled model appear.
+     *
+     * <p><b>Why the filter lives here.</b> This method is the <em>only</em> renderer of an
+     * operation's parameter list, and both pictures reach it: the PlantUML/PDF export through
+     * {@link ClassCdd#toPlantUmlString()}, and the D3 class diagram through
+     * {@link ClassCdd#approvedResponsibilityLines()}. Before the filter, approving or rejecting a
+     * parameter changed no diagram, no {@code .puml} download and no class-inclusion decision — a
+     * rejected parameter still rendered in the signature of an approved operation, so the pipeline
+     * was asking for a judgement it never read
+     * ({@code ANALYSIS_PATTERNS_REVIEW.md} §8.1, finding 9). Reading
+     * {@link #approvedParameters()} here — the same shape as {@link ClassCdd#approvedAttributes()}
+     * and {@link ClassCdd#approvedResponsibilities()} — is what makes the parameter review real.</p>
+     *
+     * <p><b>Consequence: an unreviewed parameter does not render.</b> {@code isApproved()} is false
+     * for a candidate with no reviews at all (see {@link Candidate#isApproved()}), so a model whose
+     * parameters have never been reviewed shows parameterless signatures until they are decided. That
+     * is deliberate and matches how the attribute and responsibility filters landed.</p>
+     *
+     * <p>The closing parenthesis is appended <em>unconditionally</em>: the previous implementation only
      * emitted it from a {@code replaceAll(", $" → ")")} that stripped a trailing separator, so an
      * operation with no parameters rendered as {@code browse(: void} — invalid PlantUML, and the
      * shape of every one of the 149 operation lines in the exported model. A {@code null}
      * {@code inputTypeList} (possible for a hand-built or detached instance) is treated as no
      * parameters rather than throwing, and a {@code null}/{@code void} return type is omitted
-     * entirely, because UML writes no return type for {@code void}.
+     * entirely, because UML writes no return type for {@code void}.</p>
      */
     public String toPlantUmlString() {
         final StringBuilder s = new StringBuilder(getCandidateName()).append('(');
-        if (inputTypeList != null) {
-            String separator = "";
-            for (final ResponsibilityParameter parameter : inputTypeList) {
-                s.append(separator).append(parameter.toPlantUmlString());
-                separator = ", ";
-            }
+        String separator = "";
+        for (final ResponsibilityParameter parameter : approvedParameters()) {
+            s.append(separator).append(parameter.toPlantUmlString());
+            separator = ", ";
         }
         s.append(')');
         if (outputType != null && !outputType.isBlank() && !NO_RETURN_TYPE.equals(outputType)) {
             s.append(": ").append(outputType);
         }
         return s.toString();
+    }
+
+    /**
+     * The parameters of this operation that were <b>approved</b> during review — the ones the UML
+     * export is allowed to emit; see {@link ClassCdd#approvedAttributes()} for the rationale and
+     * {@link #toPlantUmlString()} for what reads it.
+     *
+     * <p>A {@code null} list (a hand-built or detached instance) counts as none.</p>
+     */
+    @Programmatic
+    public List<ResponsibilityParameter> approvedParameters() {
+        if (inputTypeList == null) {
+            return List.of();
+        }
+        return inputTypeList.stream().filter(Candidate::isApproved).toList();
     }
 }

@@ -222,9 +222,20 @@ public class CandidateFactory {
             // "the system validates availability" — there is no System class) and as the receive-verb
             // return type in every case (FIX-3b).
             final ClassCdd objectClass = classFor(relatedCandidateName, domainModel);
+            // P8 (ANALYSIS_PATTERNS_REVIEW.md §8): the signature belongs to the match that CREATED the
+            // operation, exactly as its owner and return type already do — findOrCreate is idempotent,
+            // so create() runs once and the first match wins.  Reading the parameters from every match
+            // that lands on the operation instead unions the objects of unrelated sentences: the corpus
+            // states the same (actor, verb) in many sentences ("the pet shop offers services", "… offers
+            // training classes", "… offers boarding services"), so `offer` carried 20 parameters drawn
+            // from 24 sentences.  That is not a signature but an anti-pattern.
+            final boolean isNewOperation =
+                    responsibilityCandidates.findByCandidateName(candidateName, domainModel) == null;
             final ResponsibilityCdd responsibility = responsibilityCandidates.findOrCreate(
                     candidateName, actor != null ? actor : objectClass, objectClass, domainModel);
-            addParameters(responsibility, match, domainModel);
+            if (isNewOperation) {
+                addParameters(responsibility, match, domainModel);
+            }
             return responsibility;
         } else if ("AttributeCdd".equals(candidateType)) {
             // A property match must name its owning class: a match with no owner used to be attached to
@@ -264,6 +275,10 @@ public class CandidateFactory {
 
     /**
      * Records the operation's parameters, read from the sentence the operation was extracted from.
+     * <p>
+     * Called for the <em>creating</em> match only (see the {@code ResponsibilityCdd} branch of
+     * {@link #createCandidatesFrom}) — one operation has one signature, so its parameter list comes
+     * from one sentence, not from every sentence that happens to state the same actor and verb.
      * <p>
      * The type of a parameter is the model's own class of that name when there is one — the sentence
      * object usually is an entity ("browse a {@code Pet}" → {@code browse(pet: Pet)}) — and otherwise

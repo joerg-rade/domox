@@ -3,9 +3,9 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 11 steps: schema drift + layout XML + script syntax + dep alignment + mermaid styling + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–8: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
-#   bash scripts/check.sh --quick    # the six instant, Maven-free steps: schema drift + layout XML + script syntax + dep alignment + mermaid styling + doc drift (what the pre-commit hook runs)
+#   bash scripts/check.sh            # all 12 steps: schema drift + layout XML + script syntax + Java imports + dep alignment + mermaid styling + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–9: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh --quick    # the seven instant, Maven-free steps: schema drift + layout XML + script syntax + Java imports + dep alignment + mermaid styling + doc drift (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
 # schema-drift guardrail applies. Steps that cannot run right now (e.g. the domox-db container
@@ -16,10 +16,21 @@
 # doc-drift check (it needs the diff, and CI checks out shallow).  Both skip cleanly instead of failing.
 set -uo pipefail
 
+# Absolute path to THIS script, captured before the cd below: the step total is derived from the
+# script's own `step "…"` call sites (see the step() helper), and a relative $0 would no longer
+# resolve once the working directory has moved to the repo root.
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+
 cd "$(dirname "$0")/.."   # repo root
 
 FAILED=0
-step() { printf '\n===> %s\n' "$1"; }
+STEP=0
+# The total is counted from the script itself, so ADDING A STEP IS ONE EDIT — insert a `step "…"`
+# line and nothing else.  Every label used to carry a literal "N/11" (eleven edits to add one step,
+# plus the prose in .clinerules/commands.md), which is why the count in the usage block above is the
+# only remaining place to update by hand.  (`|| true` because `grep -c` exits 1 on zero matches.)
+TOTAL=$(grep -c '^step "' "$SELF" || true)
+step() { STEP=$((STEP + 1)); printf '\n===> %d/%d %s\n' "$STEP" "$TOTAL" "$1"; }
 ok()   { printf '    [OK]   %s\n' "$1"; }
 skip() { printf '    [SKIP] %s\n' "$1"; }
 bad()  { printf '    [FAIL] %s\n' "$1"; FAILED=1; }
@@ -35,19 +46,19 @@ if [ -f "$HOME/.sdkman/bin/sdkman-init.sh" ]; then
   set -u
 fi
 
-# --- 1. Schema drift (dev-DB guardrail) ------------------------------------------------
-step "1/11 Schema drift (DDL vs live domox-db)"
+# --- Schema drift (dev-DB guardrail) ------------------------------------------------
+step "Schema drift (DDL vs live domox-db)"
 if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx domox-db; then
   if bash scripts/check-schema-drift.sh; then ok "no drift"; else bad "drift detected"; fi
 else
   skip "container 'domox-db' not running (docker start domox-db) — drift check can't run"
 fi
 
-# --- 2. Layout-XML structure (instant, Maven-free) --------------------------------------
+# --- Layout-XML structure (instant, Maven-free) --------------------------------------
 # Causeway SILENTLY DISCARDS a *.layout.xml that breaks its structural rules and falls back to the
 # span-4 default grid — the build stays green and only a buried boot-log ERROR hints at it.  Cheap
 # enough to run in --quick too, so a layout mistake is caught at commit time.
-step "2/11 Layout XML (unreferencedCollections marker, properties inside fieldSets)"
+step "Layout XML (unreferencedCollections marker, properties inside fieldSets)"
 if LO=$(bash scripts/check-layout-xml.sh 2>&1); then
   printf '%s\n' "$LO" | sed 's/^/    /'
   ok "layout XML structure valid"
@@ -56,8 +67,8 @@ else
   bad "layout XML would be discarded by Causeway (see FAIL lines above)"
 fi
 
-# --- 3. Script syntax check (hand-edited .mjs files, and scripts/*.py) ------------------
-step "3/11 Script syntax check (JS + Python)"
+# --- Script syntax check (hand-edited .mjs files, and scripts/*.py) ------------------
+step "Script syntax check (JS + Python)"
 JSOK=0
 # Source only: a scratch .mjs under target/ (or in venv/) is build output, not something we maintain.
 for f in $(find . \( -name node_modules -o -name target -o -name venv -o -name .git \) -prune -o -name '*.mjs' -print 2>/dev/null); do
@@ -75,8 +86,29 @@ for f in scripts/*.py; do
 done
 [ $PYOK -gt 0 ] && ok "$PYOK scripts/*.py files compile" || skip "no scripts/*.py files found"
 
-# --- 4. Dependency alignment (pom vs the Causeway parent chain) -------------------------
-step "4/11 Dependency alignment (pom vs Causeway parent BOM)"
+# --- Java imports (unused imports; instant, Maven-free) --------------------------------
+# javac never reports an unused import, and this repo has no Java linter at all, so an edit that
+# stops using a type leaves the import behind silently — the file still compiles and every test
+# still passes.  That happened while shipping the MCP analysis-patterns skill.  A narrow
+# maven-checkstyle-plugin was rejected: it is in no pom and not in the local ~/.m2, and this repo
+# builds offline, so the check would need a network fetch before it could run once.  This script is
+# dependency-free and deliberately conservative (a name mentioned anywhere else in the file counts
+# as used), so it can never fail a build on a false positive.  See scripts/check-java-imports.py.
+step "Java imports (no unused import left behind)"
+if command -v python3 >/dev/null 2>&1; then
+  if IMPOUT=$(python3 scripts/check-java-imports.py 2>&1); then
+    printf '%s\n' "$IMPOUT" | sed 's/^/    /'
+    ok "every .java import is used"
+  else
+    printf '%s\n' "$IMPOUT" | sed 's/^/    /'
+    bad "unused Java import(s) — see the FAIL lines above"
+  fi
+else
+  skip "python3 not available — the Java import check can't run"
+fi
+
+# --- Dependency alignment (pom vs the Causeway parent chain) -------------------------
+step "Dependency alignment (pom vs Causeway parent BOM)"
 # The parent chain (causeway-app-starter-parent -> causeway-bom) pins spring-boot.version;
 # this pom overrides it, so the two must be kept in step by hand.  Drift mixes releases on the
 # classpath and fails at startup, not at build time — see the script header.
@@ -86,14 +118,14 @@ else
   bad "version skew — see the FAIL lines above"
 fi
 
-# --- 5. Mermaid guardrail (diagram text legibility; instant, Maven-free) -----------------
+# --- Mermaid guardrail (diagram text legibility; instant, Maven-free) -----------------
 # A mermaid node with no `:::class` is drawn with the *renderer's* own fill while the diagram's text
 # colour still applies.  In the IntelliJ Cline plugin — whose canvas is the chat's own background,
 # transparent SVG over it — that is black text on a black box: the label is invisible and the diagram
 # reads as a row of empty rectangles.  Nothing else catches it: the source looks right, and a
 # light-themed preview looks right.  Verified 2026-11: theme line alone is NOT enough, the per-node
 # `classDef` is what carries the contrast.  See scripts/check-mermaid.py.
-step "5/11 Mermaid diagrams (theme pin + every node styled)"
+step "Mermaid diagrams (theme pin + every node styled)"
 if command -v python3 >/dev/null 2>&1; then
   if MERMAIDOUT=$(python3 scripts/check-mermaid.py 2>&1); then
     printf '%s\n' "$MERMAIDOUT" | sed 's/^/    /'
@@ -107,7 +139,7 @@ else
 fi
 
 
-# --- 6. Doc drift (a symbol this change retired, still described in the steering docs) ----------------
+# --- Doc drift (a symbol this change retired, still described in the steering docs) ----------------
 # `.clinerules/*.md` (top level) is loaded on EVERY turn, so a line describing deleted code is worse than
 # a missing line — it steers the next session towards code that is not there.  This happened: commit
 # 5b19a2e deleted `DiagramPort#buildPlantUmlDiagram` and `UmlClassDiagram#getPlantUml`, updated
@@ -115,7 +147,7 @@ fi
 # survived a whole commit and was only found by luck.  Instant and Maven-free, but it needs the diff, so
 # it belongs here (and in the pre-commit hook) rather than in CI, whose shallow checkout has no diff to
 # inspect.  See the script header for the heuristic and its deliberate limits.
-step "6/11 Doc drift (a retired symbol still described in .clinerules/ or docs/)"
+step "Doc drift (a retired symbol still described in .clinerules/ or docs/)"
 if DOCOUT=$(bash scripts/check-doc-drift.sh 2>&1); then
   printf '%s\n' "$DOCOUT" | sed 's/^/    /'
   if printf '%s' "$DOCOUT" | grep -q 'SKIP:'; then
@@ -136,7 +168,7 @@ if [ "${1:-}" = "--quick" ]; then
   exit $FAILED
 fi
 
-# --- 7. Enforcer rules (Maven/JDK version, dependency convergence, banned JUnit 5.x) -----
+# --- Enforcer rules (Maven/JDK version, dependency convergence, banned JUnit 5.x) -----
 # Invoked by EXECUTION ID (`@enforce-constraints`), never as a bare `mvn enforcer:enforce`: a bare
 # goal invocation ignores the <execution>'s <configuration> and would therefore run with NO rules —
 # a guardrail that reports "passed" while checking nothing.  The rules live in the root pom's
@@ -146,7 +178,7 @@ fi
 # build-cache-restored test entry hid it — see retro-boot4-upgrade-2026-10-14.md candidate 1).
 # ~2 s, and it runs BEFORE the unit tests so a version violation is reported as itself rather than
 # as a wall of test failures.  Maven-based, so it is outside `--quick` (which stays Maven-free).
-step "7/11 Enforcer rules (version consistency, convergence, banned JUnit 5.x)"
+step "Enforcer rules (version consistency, convergence, banned JUnit 5.x)"
 LOG=/tmp/domox-check-enforcer.log
 if mvn -B enforcer:enforce@enforce-constraints >"$LOG" 2>&1; then
   ok "enforcer rules passed"
@@ -154,8 +186,8 @@ else
   bad "enforcer violation (log: $LOG — $(grep -m1 'Rule .* failed' "$LOG" | tr -s ' '))"
 fi
 
-# --- 8. Unit tests (domox-domain + domox-adapter + domox-webapp unit tests) ------------
-step "8/11 Unit tests (domain + adapter + webapp unit)"
+# --- Unit tests (domox-domain + domox-adapter + domox-webapp unit tests) ------------
+step "Unit tests (domain + adapter + webapp unit)"
 LOG=/tmp/domox-check-unit.log
 # -Dmaven.build.cache.enabled=false: the maven-build-cache extension (.mvn/) restores cached
 # surefire executions and skips re-running them; a guardrail script's job is to actually run
@@ -206,19 +238,19 @@ else
 fi
 
 # --- `--units`: the iteration gate — everything except the browser/instance/container steps ----------
-# Steps 1–8 (drift, layout XML, script syntax, dependency alignment, mermaid, doc drift, enforcer, unit
-# tests + the offline UML payload report) are what a change to the domain or a view model needs, and they
-# need no browser, no running instance and no container.  Before this tier existed the only cheap option
-# was `--quick` (which skips the tests) and the only thorough one was the full run — four headless
-# Chromium renders, a probe against a running app and a Testcontainers boot, ~4 min in all.
+# Steps 1–9 (drift, layout XML, script syntax, Java imports, dependency alignment, mermaid, doc drift,
+# enforcer, unit tests + the offline UML payload report) are what a change to the domain or a view model
+# needs, and they need no browser, no running instance and no container.  Before this tier existed the only
+# cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — four
+# headless Chromium renders, a probe against a running app and a Testcontainers boot, ~4 min in all.
 if [ "${1:-}" = "--units" ]; then
   echo
   [ $FAILED -eq 0 ] && echo "UNIT CHECK PASSED" || echo "UNIT CHECK FAILED"
   exit $FAILED
 fi
 
-# --- 9. UI render check (headless browser; CSS/JS in list views) ------------------------
-step "9/11 UI render check (headless browser)"
+# --- UI render check (headless browser; CSS/JS in list views) ------------------------
+step "UI render check (headless browser)"
 # Asserts the user-visible behaviour of the D3 graph column (content actually on screen, popup
 # only over the graph column, row height stable) — the class of bug no other check can see.
 # Skips (exit 0 + "SKIP:") when node / a Chromium binary / the fixture jars are unavailable.
@@ -278,16 +310,16 @@ else
   bad "standalone value render check failed"
 fi
 
-# --- 10. Webjar resource check (dev-instance guardrail) ---------------------------------
-step "10/11 Webjar resources served correctly (not through Wicket)"
+# --- Webjar resource check (dev-instance guardrail) ---------------------------------
+step "Webjar resources served correctly (not through Wicket)"
 if curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/webjars/pdfjs-dist/5.4.624/build/pdf.min.mjs 2>/dev/null | grep -q 200; then
   ok "webjar resource accessible at /webjars/... (not /wicket/wicket/...)"
 else
   bad "webjar resource not accessible — double-wicket URL regression? (app must be running on :8080)"
 fi
 
-# --- 11. Metamodel guardrail (boot-time DomainModelValidator veto) ----------------------
-step "11/11 Metamodel guardrail (ValidateDomainModelIntegTest)"
+# --- Metamodel guardrail (boot-time DomainModelValidator veto) ----------------------
+step "Metamodel guardrail (ValidateDomainModelIntegTest)"
 # This test boots a Spring context, but NOT against the dev instance or the dev database: it is a
 # @SpringBootTest with the default MOCK web environment and gets its own throwaway Testcontainers
 # Postgres (see ApplicationIntegTestAbstract).  So a dev instance owning :8080 does NOT contend with
@@ -296,7 +328,7 @@ step "11/11 Metamodel guardrail (ValidateDomainModelIntegTest)"
 # requirement is a working Docker daemon, for Testcontainers.
 if docker info >/dev/null 2>&1; then
   LOG=/tmp/domox-check-meta.log
-  # Cache disabled for the same reason as step 2: -Dtest values are NOT part of the build-cache
+  # Cache disabled for the same reason as the layout-XML step: -Dtest values are NOT part of the build-cache
   # key, so a cached entry from a different -Dtest run would restore and silently skip the
   # metamodel veto entirely.
   if mvn -B test -pl domox-webapp -Dtest=ValidateDomainModelIntegTest -am \

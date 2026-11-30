@@ -80,6 +80,15 @@ flowchart TD
 
 ## 2. Open Review-pipeline work (joined from `TODO.md`)
 
+> ### ⚠️ ALL SEVEN ARE DONE — executed 2026-11-28
+>
+> TODO-01 (the Phase-1/2 re-run) and TODO-03…08 all landed on a clean rebuild: 1 762 candidates,
+> 1 762 reviewed, 712 approved, 0 escaped; 10 sub-domains covering all 435 approved classes; the
+> model re-measured. The table below is kept as the record of *what each item was for*; the
+> post-run numbers are in `MODEL_REVIEW_PLAN.md`'s status block, and the method that made it cheap
+> (carry the decisions over by identity key rather than re-deciding them) is
+> `mcp-review-pipeline.md` §10.
+
 | ID | Issue | Pri | Effort | Risk | Blocked by |
 |---|---|---|---|---|---|
 | **TODO-01** | Phase-1/2 re-run on the whole corpus | P0 | M | High | — |
