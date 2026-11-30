@@ -141,7 +141,7 @@ role noun, so a vocabulary test collapses them. The rest is not:
 | `AdoptablePet`, `AggressivePet`, `CurrentPet`, `IneligiblePet`, `SuitablePet`, `UnwellPet`, … | These are **states** of a `Pet`, not subtypes — but the discriminator is an *adjective* (`Aggressive`, `Unwell`) and there is no closed vocabulary for one. Rejecting them would be a curation judgement, not a rule. | A future **P10**: `PetState` / `PetQualification` as an `Observation` of a `Pet`. Needs a judgement per class. |
 | `AnxiousService`, `BoardingService`, … | Same shape: the compound is a *kind of service*, which is a `Description` (`ServiceType`), not a subclass. | A future **P11**: `ServiceType` as a `DESCRIPTION`. |
 | `Type --\|> Age` and other one-member edges | Only one end is a pattern member, so flattening leaves them. | Falls out of P10/P11. |
-| P8 / P9 (the `ResponsibilityParameter` axis) | Not pattern normalisation at all — extraction scope and review gating. | `ANALYSIS_PATTERNS_REVIEW.md` §8; **P8 is already implemented** (`CandidateFactory` reads parameters from the creating match only). P9 is still open. |
+| P8 / P9 (the `ResponsibilityParameter` axis) | Not pattern normalisation at all — extraction scope and review gating. | `ANALYSIS_PATTERNS_REVIEW.md` §8; **both are implemented and reconciled 2026-11-30** — P8 in `CandidateFactory` (a parameter comes from the operation's *own* creating match), P9 in `ResponsibilityCdd.toPlantUmlString()` (only `approvedParameters()` render). See `DECISIONS.md` §2.3. |
 
 Recording the residual is part of the deliverable: a plan that silently stops at P7 would read as if
 the subtype explosion were fixed.
@@ -172,7 +172,7 @@ creating duplicates.
 - [x] Wave 3 — P1, P7, P2, P3, P4, P5, P6 all implemented in the pass
 - [x] Wave 4 — run live, re-measured, numbers in §9
 - [x] Wave 4 — residual decided and recorded in §6
-- [ ] Housekeeping — commit the pending change set (`ANALYSIS_PATTERNS_REVIEW.md` is staged-uncommitted)
+- [x] Housekeeping — the change set is committed (2026-11-30); `git status` is clean.
 
 ## 9. Measured effect (live `domox` schema, 2026-11-30)
 

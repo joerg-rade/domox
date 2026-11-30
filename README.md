@@ -11,7 +11,7 @@ i.e. (almost) without AI.
 From 
 * textual requirements 
 * candidates for classes, responsibilities, and collaborators are identified [1],
-* leveraging [Natural Language Processing (NLP)](#NLP) techniques [2],[3].
+* leveraging [Natural Language Processing (NLP)](#nlp) techniques [2],[3].
 
 From these candidates a Domain Model is distilled by designers, 
 who select which of the suggested entity classes, properties, actions, and associations should enter the model.
@@ -22,7 +22,7 @@ You could stop here and use the DM as a blueprint for manual coding, but DoMoX c
 
 Leveraging Apache Causeway [4], an object-oriented web UI can be generated, alongside the backend part (including DB).
 The UI is key to user interactions with the model, and it can be used to validate the model with stakeholders.
-If the user experience can be improved, further requirements are fed into the next [iteration](#MDD).
+If the user experience can be improved, further requirements are fed into the next [iteration](#mdd).
 
 ![Preview](./docs/application/milestones.png)
 

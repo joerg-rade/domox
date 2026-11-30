@@ -12,6 +12,9 @@
 > `PATTERN_NORMALISATION_PLAN.md` for the design, the measured before/after and the residual
 > (`Pet`/`Service` state subtypes, which are **not** mechanical). This document stays the findings
 > record; the plan is where the decisions live.
+> **2026-11-30 (reconciled):** **P8 and P9 are implemented too** — P8 in `CandidateFactory`, P9 in
+> `ResponsibilityCdd.toPlantUmlString()`; see §8.6 and `DECISIONS.md` §2.3. The residual state subtypes
+> are now `TODO.md` TODO-32 (P10) and TODO-33 (P11).
 
 ## 1. Core objective
 
@@ -425,6 +428,12 @@ The 509 parameters encode **two code decisions** and no curation decision:
 **No review rows were written by this pass.** Writing 509 decisions that provably change nothing
 would inflate the pipeline's decision count without moving the model. The queue therefore still
 reports **509 unprocessed `ResponsibilityParameter` candidates — deliberately — until P9 is decided.**
+
+> **Reconciled 2026-11-30 — P9 was decided as option (a).** `ResponsibilityCdd.toPlantUmlString()` now
+> renders only `approvedParameters()`, so parameter review **does** gate the export and the queue is a
+> real review backlog rather than a deliberately-ignored one. **P8 is implemented too** (a parameter
+> comes from the operation's *own* creating match). The 509 / 242 figures above are the **pre-fix**
+> baseline; the decision is recorded in `DECISIONS.md` §2.3.
 
 **Reproduce the §8.2 / §8.5 counts:**
 

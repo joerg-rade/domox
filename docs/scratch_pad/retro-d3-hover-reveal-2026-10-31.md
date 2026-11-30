@@ -2,7 +2,9 @@
 
 > Produced with the `retro` skill (`.clinerules/skills/retro.md`) — it looks back over a session and
 > proposes improvements to the **environment**, never to the code.
-> **Status: nothing applied.** Pick the candidate(s) you want and they get implemented then.
+> **Status: all nine candidates implemented (2026-10-31 → 2026-11-19)** — see [Status](#status) at the
+> end of this document for where each one landed. *(This header read "nothing applied" until 2026-11-30;
+> that was stale.)*
 
 ## Session summary
 
@@ -12,7 +14,7 @@ Two tasks in one session:
    `PropertyCdd`→`AttributeCdd`, `ParameterCdd`→`ResponsibilityParameter`; split `domox.dom.crc` into
    `model`/`repository`/`service`/`diagram`; `rqm`→`requirements`; utils→`domox.util`.
    Long but mostly smooth — driven by compile errors.
-   Full write-up: `docs/scratch_pad/CRC_VOCABULARY_RENAME_SUMMARY.md`.
+   Full write-up: `docs/scratch_pad/archive/CRC_VOCABULARY_RENAME_SUMMARY.md`.
 2. **D3 graph hover-reveal in list views** — four iterations, **two of them delivered broken**.
 
 The struggles are all in (2):

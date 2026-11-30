@@ -236,12 +236,17 @@ Expected: 41 files
 
 ## See Also
 - `../../application/RULES.txt` - Original rule specifications
-- `./MAVEN.md` - Maven configuration documentation
+- `.clinerules/memory-bank/technical/MAVEN.md` - Maven configuration documentation
 - RuleBook Documentation: https://github.com/deliveredtechnologies/rulebook
 
-## Group 6: Generalization / Inheritance Rules — Literature Research (Proposed)
+## Group 6: Generalization / Inheritance Rules — Literature Research
 
-The following patterns are **not yet implemented** in any TDR rule. They are documented here based on a literature review of the MODELS'16 Arora et al. paper, which in turn synthesizes the Yue et al. (2011) survey and Abbott (1983).
+> **Status 2026-11-30.** This header used to read "**not yet implemented** in any TDR rule", which was
+> **stale**: the generalization rules below (**TDR38–TDR41**) **are** implemented. What remains
+> unimplemented is **one** literature pattern — Arora's `"may be"` / `conj:or` generalization
+> ("X may be A or B") — tracked as `TODO.md` TODO-29.
+
+The literature review below is the basis for the implemented rules; it comes from the MODELS'16 Arora et al. paper, which in turn synthesizes the Yue et al. (2011) survey and Abbott (1983).
 
 ### Primary Source: Arora et al., "Extracting Domain Models from Natural-Language Requirements" (MODELS'16)
 

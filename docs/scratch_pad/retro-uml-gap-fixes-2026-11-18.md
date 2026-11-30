@@ -36,11 +36,14 @@ step that had to be hand-rolled, and two editor calls rejected for size.
 **The moment.** `docs/scratch_pad/UML_GAP_FIX_PLAN.md` was the specification for the whole session.
 `grep` shows **no** file under `.clinerules/` mentions it, `MODEL_REVIEW_PLAN.md` or
 `MODEL_UML_READINESS_REVIEW.md`. The only line about the directory is
-`.clinerules/commands.md:172`:
+`.clinerules/commands.md:172` (now **line 199**):
 
 > **Reference / archive docs** (completed-milestone how-to's: `RULES_*`, `COMPLETION_CHECKLIST.md`,
 > `SYNONYMS.md`, implementation summaries) live in `docs/scratch_pad/` — on-demand only; skim with
 > `head` first, **never a full read**.
+>
+> *(Superseded — see the Postscript at the end: the completed-milestone docs named here now live in
+> `docs/scratch_pad/archive/`, and the current bullet is in `.clinerules/commands.md`.)*
 
 That describes an archive, and the directory is no longer only an archive: it holds two **live plans**,
 a **live reference** (`UML_LAYOUT_GEOMETRY.md`, which `.clinerules/d3-diagram.md` explicitly sends the
@@ -164,7 +167,7 @@ automated guardrail is named", and the reviewer agent reads the standards, not t
 rule nobody is pointed at is enforced only by luck.
 
 **Proposed fix.** One line in §1's guardrail paragraph naming the ArchUnit rule that fails on a Lombok
-accessor over a public entity field, plus the reminder the checklist already carries (line 107) to
+accessor over a public entity field, plus the reminder the checklist already carries (**line 85** now; 107 when written) to
 check the rule reports `Tests run: n > 0` — this session's rule reported **10** violations against the
 stale jar before it was fixed, which is how the duplicate count was found to exceed the boot log's 6.
 
@@ -221,10 +224,32 @@ chars of `new_text` per call), and `grep -c` exits 1 on zero matches (`grep -c �
 | # | Candidate | Where it landed |
 |---|---|---|
 | **1** | The steering document had no context pointer | `.clinerules/commands.md` — the `docs/scratch_pad/` reading rules (live plan read in full; retros by header; archive on demand) |
-| **2** | `check.sh` step 8 skipped the metamodel guardrail exactly when the agent had been working | `scripts/check.sh` step 9/9 now runs `ValidateDomainModelIntegTest` against a throwaway DB (`scripts/verify-boot.sh` promoted into the bundle) |
+| **2** | `check.sh` step 8 skipped the metamodel guardrail exactly when the agent had been working | `scripts/check.sh` runs `ValidateDomainModelIntegTest` against a throwaway DB (`scripts/verify-boot.sh` promoted into the bundle) — step 9/9 then, **step 12** now that the bundle has grown |
 | **3** | The schema-drift gate fired on comment-only entity edits | `scripts/schema-projection.py` + the staleness guard in `scripts/check-schema-drift.sh` (hashes the *projection*, not the file mtime) |
 | **4** | `ro.py` could not pass an object reference | `scripts/ro.py` — the `@<ref>` prefix for object-valued parameters, and `--out FILE` for large payloads |
 | **5** | Two always-loaded runbooks were branch material | moved to `.clinerules/memory-bank/workflows/` (`mcp-review-pipeline.md`, `mcp-subdomain-pass.md`), with a one-line pointer at the top level |
 | **6** | The new mechanical rule was not named where the reviewer looks | `CODING_STANDARDS.md` §1 names the ArchUnit rule `entity_public_fields_have_no_getter_of_the_same_name` |
 | **7** | `pitest-floors.py --check` silently accepted a class with no floor entry | `scripts/pitest-floors.py` — the unfloored-class advisory note (`UNFLOORED_MIN_MUTANTS` / `UNFLOORED_MIN_RATE`) |
 | **8** | Two undocumented tool limits that each cost a round-trip | `.clinerules/commands.md` §"Tool limits that look like task failures" (the ~6 000-char `new_text` cap and `grep -c` exiting 1 on zero matches) |
+
+---
+
+## Postscript (2026-11-30)
+
+The archive tier this retro reasoned about now exists: the completed-milestone docs named above —
+`COMPLETION_CHECKLIST.md`, `IMPLEMENTATION_SUMMARY.md`, `JUNIT5_CONVERSION.md`,
+`NAMEVALUEREFERABLE_IMPLEMENTATION.md`, `CRC_VOCABULARY_RENAME_SUMMARY.md`, `ORPHAN_CASCADE_DELETION.md`
+— moved into `docs/scratch_pad/archive/`, with an `archive/README.md` recording why each one is there.
+The bullet quoted under candidate 1 is therefore **historical**: the current reading rules live in
+`.clinerules/commands.md` (live plan read in full; retros by header; archive on demand). `SYNONYMS.md`
+stayed **live** in `docs/scratch_pad/`, because `rules/RULES_REGISTRY.md` still cites it for TDR41.
+
+**Reference audit (2026-11-30).** Every file this retro names still exists and every factual claim
+still holds — the ArchUnit rule `entity_public_fields_have_no_getter_of_the_same_name`, the deleted
+`Cardinality` type and `AttributeCdd.cardinality`, the three new collaborators, the removed
+`generateUmlDiagram` action, `UML_GAP_FIX_PLAN.md` §13.6/§13.7/§14 and `MODEL_REVIEW_PLAN.md` §12.
+Three **numeric pointers** had drifted and are corrected in place above: the archive bullet is now
+`.clinerules/commands.md` line **199** (was 172); the `Tests run: n > 0` reminder is
+`CODING_STANDARDS.md` line **85** (was 107); and the metamodel guardrail is `check.sh` **step 12**
+(was step 9/9 — the bundle has grown since).
+

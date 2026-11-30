@@ -14,7 +14,7 @@ if this file and a source disagree, **the source wins**. Update the sources, the
 
 | Source | Owns |
 |---|---|
-| `TODO.md` §3–§4 | the open Review-pipeline items (TODO-01, 03–08) and their scales |
+| `TODO.md` | the open work, ranked — **no open Review-pipeline item remains** (TODO-01, 03–08 all closed 2026-11-28) |
 | `docs/scratch_pad/MODEL_REVIEW_PLAN.md` | the live pass plan: scope, ordering, per-pass policy, counts |
 | `.clinerules/skills/review-and-assemble-model.md` | the umbrella method + the doc map |
 | `.clinerules/memory-bank/workflows/mcp-review-pipeline.md` | pass 1 wiring: driver, SQL, `/mcp` 404 fix |
@@ -22,7 +22,9 @@ if this file and a source disagree, **the source wins**. Update the sources, the
 | `docs/scratch_pad/MODEL_UML_READINESS_REVIEW.md` | what the reviews are *for*; the pre-fix baseline |
 | `docs/scratch_pad/UML_GAP_FIX_PLAN.md` | the extraction fixes that gate the passes (§9, §13, §14) |
 
-**Compiled.** 2026-11-21. All counts are the **pre-fix** baseline until TODO-01's re-run lands.
+**Compiled.** 2026-11-21. **Updated 2026-11-30:** the pipeline has run — TODO-01 and TODO-03…08 closed
+2026-11-28 — so the counts below are the **pre-run baseline**, kept as the record of *what each pass was
+for*. The post-run numbers are in `MODEL_REVIEW_PLAN.md`'s status block.
 
 ---
 
@@ -706,7 +708,7 @@ the **source wins** and this file is the thing to fix. Likewise `TODO.md` is a *
 | `.clinerules/skills/review-and-assemble-model.md` | the **umbrella** — the three-pass view, when to run which pass, the decision vocabulary |
 | `.clinerules/memory-bank/workflows/mcp-review-pipeline.md` | **pass 1 wiring** — session driver, `decisions.tsv`, the `/mcp` 404 fix, per-pass verification SQL |
 | `.clinerules/memory-bank/workflows/mcp-subdomain-pass.md` | **pass 2 wiring** — the evidence chain, the eight `SubDomainMcpTools` |
-| `.clinerules/skills/identify-subdomains.md` | the **generic method** for partitioning a domain into sub-domains (not DoMoX-specific) |
+| the `identify-subdomains` skill | the **generic method** for partitioning a domain into sub-domains (not DoMoX-specific) |
 | `docs/scratch_pad/MODEL_REVIEW_PLAN.md` | the **review method** in narrative form (phases, decision policy, grounding) |
 | `docs/scratch_pad/UML_GAP_FIX_PLAN.md` | the **fix plan** the passes feed — FIX-3d, FIX-6a/b/c/e, FIX-7, §9 attribute vocabulary, §13.8 |
 | `docs/scratch_pad/MODEL_UML_READINESS_REVIEW.md` | the **measurement baseline** (§2) that pass 3 records a delta against |

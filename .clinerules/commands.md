@@ -192,6 +192,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   fail with "Unable to determine the target project".
 - **Coding standards (review)** → `CODING_STANDARDS.md` (repo root), esp. the
   no-`@Data`-on-entities rule and injected-service accessor suppression.
+- **What is open, and what was decided** → `TODO.md` (the **open** work, ranked, with a suggested order)
+  and `DECISIONS.md` (the **settled** design-decision log, dated). Both are *derived indexes*: each row
+  names the document that owns the fact, and that document wins. Read `TODO.md` before starting work,
+  `DECISIONS.md` before proposing a change that might re-open a settled decision.
 - **Reference / archive docs** — `docs/scratch_pad/` holds three kinds of document and they are read
   differently, so read the *name* first:
   - **the live plan / spec of the work in progress** (`*_PLAN.md`, `*_READINESS_REVIEW.md`,
@@ -199,10 +203,12 @@ edits: the file under `memory-bank/workflows/`, and one line here.
     work proceeds: it is the session's steering document, and the one file whose staleness makes the
     rest of the work drift. (A retro's #1 finding was that the rules said *never a full read* about
     the whole directory, so the plan was skimmed and the session argued with a spec it had not read.)
+    A plan whose milestone is done carries a dated **EXECUTED** banner and is read as the *record*.
   - **retrospectives** (`retro-*.md`) — read the header and the candidate list before a session of
     the same type; they are where the environment improvements are proposed.
-  - **archive** (completed-milestone how-to's: `RULES_*`, `COMPLETION_CHECKLIST.md`, `SYNONYMS.md`,
-    implementation summaries) — on-demand only; skim with `head` first, never a full read.
+  - **archive** → `docs/scratch_pad/archive/` (completed-milestone how-tos, implementation summaries,
+    superseded analyses and old reference tables) — on-demand only; skim with `head` first, never a
+    full read. Its `README.md` says why each file is there and what superseded it.
 
 - **Mutation testing (pitest)** → **one command**: `bash scripts/check-mutation.sh` (opt-in, ~2 min,
   deliberately *not* in `mvn verify` or `check.sh`; run it through `scripts/run-bg.sh`). **Reading** the
