@@ -12,7 +12,7 @@ import java.util.List;
  * <p>The kind is a value the diagram view model and the PlantUML download both carry (it is the
  * {@code kind} of a {@link UmlClassDiagram} memento), and the fact behind it used to be re-<em>switched</em>
  * in five methods across three classes: the two {@link ClassDiagram} assembler calls, the two wordings of
- * the diagram's name, and the download's file name.  A fourth view of the model therefore meant finding all
+ * the diagram's name, and the download's file name.  A further view of the model therefore meant finding all
  * five, in three files.  They are one place now — a constant carries its own assembler calls and its own
  * words, and {@link #of(String)} is the only way in.</p>
  *
@@ -58,6 +58,39 @@ enum DiagramKind {
         @Override
         String fileName(final String subDomainName) {
             return "domain-model.puml";
+        }
+    },
+
+    /**
+     * The whole model with the classes that carry nothing a reader can see removed — the "Filtered model"
+     * tab.  The same content and the same rendering as {@link #MODEL}; only the class list differs, and
+     * {@link domox.dom.crc.model.ModelContent#filteredClasses} answers which classes are left.
+     */
+    FILTERED_MODEL("filtered-model") {
+
+        @Override
+        ClassDiagram.Graph graph(final DomainModel domainModel, final String subDomainName) {
+            return ASSEMBLER.graphFiltered(domainModel);
+        }
+
+        @Override
+        String plantUml(final DomainModel domainModel, final String subDomainName) {
+            return ASSEMBLER.buildFiltered(domainModel);
+        }
+
+        @Override
+        String label(final String subDomainName) {
+            return "Filtered model";
+        }
+
+        @Override
+        String describe(final String subDomainName) {
+            return "filtered model";
+        }
+
+        @Override
+        String fileName(final String subDomainName) {
+            return "domain-model-filtered.puml";
         }
     },
 

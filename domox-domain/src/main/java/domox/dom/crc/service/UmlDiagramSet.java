@@ -28,8 +28,8 @@ import java.util.Map;
 
 /**
  * View model returned by {@link DomainModels#showUmlDiagrams(DomainModel)}: <b>every</b> class diagram of
- * the model at once, one per tab — the sub-domain overview, one diagram per sub-domain, and the whole
- * model.
+ * the model at once, one per tab — the sub-domain overview, one diagram per sub-domain, the whole model,
+ * and the whole model filtered to the classes that carry something a reader can see.
  *
  * <p><b>One page instead of one page per sub-domain.</b>  Before this view model there were three
  * single-diagram actions on {@link DomainModels}, each showing one diagram, so reading a ten-sub-domain
@@ -65,6 +65,14 @@ public class UmlDiagramSet {
 
     /** Label of the last tab: the whole model, flat — the firehose, kept for completeness. */
     public static final String TAB_WHOLE_MODEL = "Whole model";
+
+    /**
+     * Label of the tab beside the whole model: the same diagram with the classes that carry nothing a
+     * reader can see removed — no approved attribute, no approved operation, not used as an operation's
+     * argument type, and not in the Core or Shared sub-domain
+     * ({@link domox.dom.crc.model.ModelContent#filteredClasses}).
+     */
+    public static final String TAB_FILTERED_MODEL = "Filtered model";
 
     /**
      * The model every tab is drawn from.
@@ -119,12 +127,12 @@ public class UmlDiagramSet {
 
     /**
      * The tabs the page shows: the sub-domain overview, one per sub-domain (in name order), then the
-     * whole model.
+     * whole model and the filtered model.
      *
      * <p>The sub-domains are the ones that would produce a non-empty diagram
      * ({@link DiagramKind#subDomainNames(DomainModel)}), so no tab is empty; classes with no sub-domain
      * appear as the {@code Unassigned} node of the overview instead.  A detached instance (no model) has
-     * no sub-domain to name, so it offers the two labels it can always draw.</p>
+     * no sub-domain to name, so it offers the three labels it can always draw.</p>
      */
     @Programmatic
     public List<String> tabNames() {
@@ -135,6 +143,7 @@ public class UmlDiagramSet {
                 names.addAll(DiagramKind.subDomainNames(domainModel));
             }
             names.add(TAB_WHOLE_MODEL);
+            names.add(TAB_FILTERED_MODEL);
             this.tabNames = names;
         }
         return tabNames;
@@ -160,7 +169,8 @@ public class UmlDiagramSet {
      * ({@code domox.webapp.config.UmlDiagramTabsPanelComponentFactory} applies exclusively for this type),
      * so on that path this property is never read.  It is here so the view model is not <em>only</em> a
      * carrier for a custom panel: the fallback grid shows the whole-model diagram, and the RestfulObjects
-     * API can read the payload.  It is the same payload as the last tab, so the two cannot disagree.</p>
+     * API can read the payload.  It is the same payload as the whole-model tab, so the two cannot
+     * disagree.</p>
      */
     @D3Graph
     @Property(optionality = Optionality.OPTIONAL)
@@ -182,6 +192,9 @@ public class UmlDiagramSet {
         }
         if (TAB_WHOLE_MODEL.equals(tabName)) {
             return payloadOfKind(DiagramKind.MODEL, null);
+        }
+        if (TAB_FILTERED_MODEL.equals(tabName)) {
+            return payloadOfKind(DiagramKind.FILTERED_MODEL, null);
         }
         return payloadOfKind(DiagramKind.SUB_DOMAIN, tabName);
     }

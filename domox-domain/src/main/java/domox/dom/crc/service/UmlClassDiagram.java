@@ -64,6 +64,12 @@ public class UmlClassDiagram {
     public static final String KIND_MODEL = DiagramKind.MODEL.key();
 
     /**
+     * The whole model with its empty boxes removed — {@link DomainModels#umlClassDiagram(DomainModel,
+     * String, String)} with {@link DiagramKind#FILTERED_MODEL}.  The "Filtered model" tab.
+     */
+    public static final String KIND_FILTERED_MODEL = DiagramKind.FILTERED_MODEL.key();
+
+    /**
      * One sub-domain — {@link DomainModels#umlClassDiagram(DomainModel, String, String)} with
      * {@link DiagramKind#SUB_DOMAIN}.
      */
@@ -89,7 +95,7 @@ public class UmlClassDiagram {
     private DomainModel domainModel;
 
     /**
-     * Which of the three diagrams this is — one of the {@code KIND_*} constants; part of the memento.
+     * Which of the four diagrams this is — one of the {@code KIND_*} constants; part of the memento.
      * <p>
      * No Lombok {@code @Setter}: {@link #setKind(String)} is written by hand so it can invalidate the
      * cached picture.

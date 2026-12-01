@@ -37,9 +37,9 @@ import domox.dom.rdf.UmlDiagramLayout
  * review approved, and only classes that have something to say (see
  * {@link ModelContent#includedClasses(DomainModel)}).</p>
  *
- * <p><b>Three views, two forms.</b>  Each of the three views below exists as PlantUML text
- * ([build], [buildForSubDomain], [buildSubDomainOverview] — served as a download by
- * {@code DomainModels#downloadPlantUml}) and as a [Graph] ([graph], [graphForSubDomain],
+ * <p><b>Four views, two forms.</b>  Each of the four views below exists as PlantUML text
+ * ([build], [buildFiltered], [buildForSubDomain], [buildSubDomainOverview] — served as a download by
+ * {@code DomainModels#downloadPlantUml}) and as a [Graph] ([graph], [graphFiltered], [graphForSubDomain],
  * [graphOverview] — laid out by {@code UmlDiagramLayout#render} and drawn by the browser).  Both forms
  * read the same class list and the same collaboration list, so they cannot disagree about what the model
  * contains.</p>
@@ -47,6 +47,11 @@ import domox.dom.rdf.UmlDiagramLayout
  * <ul>
  *   <li>[build] — the whole model, flat: every included class and every material edge between two of
  *       them.</li>
+ *   <li>[buildFiltered] — the model's approved classes that carry something a reader can see: an approved
+ *       attribute or operation, a use as an operation's argument type, or a place in the Core or Shared
+ *       sub-domain (see {@link ModelContent#filteredClasses}).  It is the whole model minus its empty
+ *       boxes — and, for the two keep-rules that can name a class the whole model omits, it may draw a box
+ *       back.  The "Filtered model" tab.</li>
  *   <li>[buildForSubDomain] — one diagram per sub-domain: the included classes assigned to it and the
  *       edges <em>wholly inside</em> it.  Edges that leave the sub-domain are deliberately dropped —
  *       they are what the overview is for, and drawing them here would need a boundary stub for every
@@ -75,6 +80,18 @@ class ClassDiagram {
 
     /** The whole model: every included class, and every material edge between two included classes. */
     fun build(dm: DomainModel): String = render(dm, ModelContent.includedClasses(dm))
+
+    /**
+     * The model <em>filtered</em>: the whole model's boxes minus the classes that carry nothing a reader
+     * can see, plus the classes an approved operation takes as an argument — the "Filtered model" tab of
+     * {@code UmlDiagramSet}.
+     *
+     * <p>{@link ModelContent#filteredClasses} answers which classes are left; everything else about the
+     * rendering is {@link #build}'s.  Every connector is the whole model's own, so an edge to a class the
+     * filter dropped is dropped with it — the picture is the whole model's, with its empty boxes and their
+     * connectors removed, and a kept class drawn even where the whole model omitted it.</p>
+     */
+    fun buildFiltered(dm: DomainModel): String = render(dm, ModelContent.filteredClasses(dm))
 
     /**
      * One sub-domain's diagram: its included classes and the material edges wholly inside it.
@@ -132,6 +149,13 @@ class ClassDiagram {
         val included = ModelContent.includedClasses(dm)
         val edges = edgesOf(dm, included.toSet())
         return Graph(titleOf(dm, "whole model"), nodesOf(included, edges), edges)
+    }
+
+    /** The filtered model as a graph — what {@link #buildFiltered} renders; see it for what "filtered" means. */
+    fun graphFiltered(dm: DomainModel): Graph {
+        val included = ModelContent.filteredClasses(dm)
+        val edges = edgesOf(dm, included.toSet())
+        return Graph(titleOf(dm, "filtered model"), nodesOf(included, edges), edges)
     }
 
     /** One sub-domain as a graph — what {@link #buildForSubDomain} renders. */

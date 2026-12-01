@@ -147,7 +147,7 @@ class DomainModelsTest {
     // --- every diagram at once, one tab per sub-domain -------------------------
 
     @Test
-    void showUmlDiagrams_offersTheOverviewOneTabPerSubDomainAndTheWholeModel() {
+    void showUmlDiagrams_offersTheOverviewOneTabPerSubDomainTheWholeModelAndTheFilteredModel() {
         // given — one class in each of two sub-domains, named out of order
         final DomainModel model = new DomainModel();
         model.classList.add(approved(withResponsibility("Store",
@@ -158,9 +158,11 @@ class DomainModelsTest {
         // when
         final UmlDiagramSet result = classUnderTest.showUmlDiagrams(model);
 
-        // then — the reader's order: the map first, then the sub-domains in name order, the whole model last
+        // then — the reader's order: the map first, then the sub-domains in name order, the whole model
+        // and the filtered model last
         assertThat(result.tabNames()).containsExactly(
-                UmlDiagramSet.TAB_SUB_DOMAIN_OVERVIEW, "Checkout", "Inventory", UmlDiagramSet.TAB_WHOLE_MODEL);
+                UmlDiagramSet.TAB_SUB_DOMAIN_OVERVIEW, "Checkout", "Inventory",
+                UmlDiagramSet.TAB_WHOLE_MODEL, UmlDiagramSet.TAB_FILTERED_MODEL);
         assertThat(result.title()).contains("UML class diagrams");
     }
 
@@ -182,8 +184,26 @@ class DomainModelsTest {
         // the whole model is drawn on its own tab AND on the property that is the fallback for the page
         final String wholeModel = result.payloadOf(UmlDiagramSet.TAB_WHOLE_MODEL);
         assertThat(wholeModel).contains("\"id\":\"Store\"").contains("\"id\":\"Till\"");
-        assertThat(result.getWholeModelGraph()).as("the fallback property is the same payload as the last tab")
+        assertThat(result.getWholeModelGraph()).as("the fallback property is the same payload as the whole-model tab")
                 .isEqualTo(wholeModel);
+    }
+
+    @Test
+    void showUmlDiagrams_drawsTheFilteredModelWithoutTheClassThatCarriesNothing() {
+        // given — a class with content, and an empty one a relation touches (so the whole model keeps it)
+        final DomainModel model = new DomainModel();
+        final ClassCdd store = approved(withResponsibility("Store", null));
+        final ClassCdd till = approved(empty("Till"));
+        approved(collaboration(model, "has", store, till));
+        model.classList.add(store);
+        model.classList.add(till);
+        final UmlDiagramSet result = classUnderTest.showUmlDiagrams(model);
+
+        // when / then — the whole model keeps the empty box, the filtered tab drops it
+        assertThat(result.payloadOf(UmlDiagramSet.TAB_WHOLE_MODEL))
+                .contains("\"id\":\"Store\"").contains("\"id\":\"Till\"");
+        assertThat(result.payloadOf(UmlDiagramSet.TAB_FILTERED_MODEL))
+                .contains("\"id\":\"Store\"").doesNotContain("\"id\":\"Till\"");
     }
 
     @Test
@@ -199,13 +219,14 @@ class DomainModelsTest {
     }
 
     @Test
-    void aDetachedSet_offersTheTwoTabsItCanDraw() {
+    void aDetachedSet_offersTheThreeTabsItCanDraw() {
         // given — a view model rebuilt from a memento that carries no model
         final UmlDiagramSet result = UmlDiagramSet.of(null, classUnderTest);
 
         // when / then — no sub-domain to name, and an empty but well-formed payload rather than a failure
         assertThat(result.tabNames())
-                .containsExactly(UmlDiagramSet.TAB_SUB_DOMAIN_OVERVIEW, UmlDiagramSet.TAB_WHOLE_MODEL);
+                .containsExactly(UmlDiagramSet.TAB_SUB_DOMAIN_OVERVIEW, UmlDiagramSet.TAB_WHOLE_MODEL,
+                        UmlDiagramSet.TAB_FILTERED_MODEL);
         assertThat(result.payloadOf("Inventory")).isEqualTo(EMPTY_GRAPH_PAYLOAD);
         assertThat(result.title()).contains("Domain model");
     }
@@ -306,11 +327,11 @@ class DomainModelsTest {
     }
 
     @Test
-    void choices1DownloadPlantUml_listsTheThreeDiagramKinds() {
+    void choices1DownloadPlantUml_listsTheFourDiagramKinds() {
         // when / then — the kinds the diagram set draws, so a caller can ask for any of them
         assertThat(classUnderTest.choices1DownloadPlantUml())
-                .containsExactly(UmlClassDiagram.KIND_MODEL, UmlClassDiagram.KIND_SUB_DOMAIN,
-                        UmlClassDiagram.KIND_SUB_DOMAIN_OVERVIEW);
+                .containsExactly(UmlClassDiagram.KIND_MODEL, UmlClassDiagram.KIND_FILTERED_MODEL,
+                        UmlClassDiagram.KIND_SUB_DOMAIN, UmlClassDiagram.KIND_SUB_DOMAIN_OVERVIEW);
     }
 
     // --- the "no empty boxes" sweep ------------------------------------------

@@ -3,6 +3,7 @@ package domox.dom.crc.service;
 
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
+import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.ResponsibilityCdd;
 import domox.dom.crc.model.Review;
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Unit-level guardrail for {@link DiagramKind} — <b>the one place that knows what differs</b> between the
- * three class diagrams.
+ * four class diagrams.
  *
  * <p><b>Why this needs pinning.</b>  Everything the kind decides used to be re-switched in five methods
  * across three classes ({@link DomainModels}, {@link UmlClassDiagram}, {@link UmlDiagramSet}), so the
@@ -41,6 +42,7 @@ class DiagramKindTest {
     @Test
     void everyKeyReadsBackAsItsOwnKind() {
         assertThat(DiagramKind.of("model")).isEqualTo(DiagramKind.MODEL);
+        assertThat(DiagramKind.of("filtered-model")).isEqualTo(DiagramKind.FILTERED_MODEL);
         assertThat(DiagramKind.of("sub-domain")).isEqualTo(DiagramKind.SUB_DOMAIN);
         assertThat(DiagramKind.of("sub-domain-overview")).isEqualTo(DiagramKind.SUB_DOMAIN_OVERVIEW);
     }
@@ -58,10 +60,10 @@ class DiagramKindTest {
     }
 
     @Test
-    void theKeysAreTheThreeConstantsTheMementoCarries() {
+    void theKeysAreTheFourConstantsTheMementoCarries() {
         assertThat(DiagramKind.keys()).containsExactly(
-                UmlClassDiagram.KIND_MODEL, UmlClassDiagram.KIND_SUB_DOMAIN,
-                UmlClassDiagram.KIND_SUB_DOMAIN_OVERVIEW);
+                UmlClassDiagram.KIND_MODEL, UmlClassDiagram.KIND_FILTERED_MODEL,
+                UmlClassDiagram.KIND_SUB_DOMAIN, UmlClassDiagram.KIND_SUB_DOMAIN_OVERVIEW);
         assertThat(DiagramKind.values()).extracting(DiagramKind::key)
                 .as("a kind added to the enum joins the choices without a second edit")
                 .containsExactlyElementsOf(DiagramKind.keys());
@@ -70,6 +72,7 @@ class DiagramKindTest {
     @Test
     void theLabelNamesTheDiagramAndCarriesTheSubDomain() {
         assertThat(DiagramKind.MODEL.label(null)).isEqualTo("Whole model");
+        assertThat(DiagramKind.FILTERED_MODEL.label(null)).isEqualTo("Filtered model");
         assertThat(DiagramKind.SUB_DOMAIN.label("Inventory")).isEqualTo("Sub-domain: Inventory");
         assertThat(DiagramKind.SUB_DOMAIN.label(null))
                 .as("an unnamed sub-domain still says which view this is").isEqualTo("Sub-domain: (unnamed)");
@@ -80,6 +83,7 @@ class DiagramKindTest {
     @Test
     void theDescriptionIsTheSameNameAsASentenceFragment() {
         assertThat(DiagramKind.MODEL.describe(null)).isEqualTo("whole model");
+        assertThat(DiagramKind.FILTERED_MODEL.describe(null)).isEqualTo("filtered model");
         assertThat(DiagramKind.SUB_DOMAIN.describe("Inventory")).isEqualTo("sub-domain Inventory");
         assertThat(DiagramKind.SUB_DOMAIN.describe(null)).isEqualTo("sub-domain (unnamed)");
         assertThat(DiagramKind.SUB_DOMAIN_OVERVIEW.describe(null)).isEqualTo("sub-domain overview");
@@ -88,6 +92,7 @@ class DiagramKindTest {
     @Test
     void theFileNameNamesTheDownloadForTheDiagram() {
         assertThat(DiagramKind.MODEL.fileName("Inventory")).isEqualTo("domain-model.puml");
+        assertThat(DiagramKind.FILTERED_MODEL.fileName("Inventory")).isEqualTo("domain-model-filtered.puml");
         assertThat(DiagramKind.SUB_DOMAIN.fileName("Inventory")).isEqualTo("domain-model-Inventory.puml");
         assertThat(DiagramKind.SUB_DOMAIN.fileName(null)).isEqualTo("domain-model-sub-domain.puml");
         assertThat(DiagramKind.SUB_DOMAIN_OVERVIEW.fileName(null)).isEqualTo("domain-model-sub-domains.puml");
@@ -106,6 +111,28 @@ class DiagramKindTest {
         assertThat(nodeIds(DiagramKind.SUB_DOMAIN.graph(model, "Inventory"))).containsExactly("Store");
         assertThat(nodeIds(DiagramKind.SUB_DOMAIN_OVERVIEW.graph(model, null)))
                 .containsExactlyInAnyOrder("Inventory (CORE)", "Checkout (SUPPORTING)");
+    }
+
+    /**
+     * The filtered kind routes to the filtered assembler: a class that is in the whole model only because
+     * a relation touches it — no content of its own, and not in Core or Shared — is dropped from the
+     * filtered diagram and kept in the whole model.  <em>What</em> the filter keeps is
+     * {@code ModelContentTest}'s subject; this pins only that the kind is wired to it.
+     */
+    @Test
+    void theFilteredKindDropsTheClassThatCarriesNothing() {
+        final DomainModel model = new DomainModel();
+        final ClassCdd store = approved(withResponsibility("Store", subDomain("Inventory", SubDomainClassification.CORE)));
+        final ClassCdd till = approved(empty("Till"));
+        approved(collaboration(model, "has", store, till));
+        model.classList.add(store);
+        model.classList.add(till);
+
+        assertThat(nodeIds(DiagramKind.MODEL.graph(model, null)))
+                .as("the whole model keeps the empty box, because a relation touches it")
+                .containsExactlyInAnyOrder("Store", "Till");
+        assertThat(nodeIds(DiagramKind.FILTERED_MODEL.graph(model, null)))
+                .as("the filtered model drops it").containsExactly("Store");
     }
 
     @Test
@@ -162,6 +189,15 @@ class DiagramKindTest {
         subDomain.setName(name);
         subDomain.setClassification(classification);
         return subDomain;
+    }
+
+    /** Registers a collaboration the way ingestion does — on its source, and on the model. */
+    private static CollaboratorCdd collaboration(final DomainModel model, final String name,
+                                                 final ClassCdd source, final ClassCdd target) {
+        final CollaboratorCdd collaboration = new CollaboratorCdd(name, source, target);
+        source.addCollaborator(collaboration);
+        model.collaboratorList.add(collaboration);
+        return collaboration;
     }
 
     /** Approves a candidate by attaching an {@code APPROVED} review to it. */

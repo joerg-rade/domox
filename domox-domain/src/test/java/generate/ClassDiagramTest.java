@@ -149,6 +149,58 @@ class ClassDiagramTest {
         assertThat(plantUml).contains("class \"Till\"").contains("Store -> Till: uses");
     }
 
+    // --- the filtered model ---------------------------------------------------
+
+    @Test
+    void buildFiltered_dropsTheEmptyClassTheWholeModelKeeps() {
+        // given — Store has content; Till is empty and only reached by a relation; CoreThing is empty but
+        //         sits in the Core sub-domain, so the filter keeps it whatever it holds
+        final ClassCdd store = withApprovedResponsibility("Store");
+        final ClassCdd till = empty("Till");
+        final ClassCdd coreThing = empty("CoreThing");
+        coreThing.setSubDomain(subDomain("Core", SubDomainClassification.CORE));
+        final DomainModel model = new DomainModel();
+        approved(collaboration(model, "uses", store, till));
+        approved(collaboration(model, "keeps", store, coreThing));
+        model.classList.add(approved(store));
+        model.classList.add(approved(till));
+        model.classList.add(approved(coreThing));
+
+        // when
+        final String wholeModel = classUnderTest.build(model);
+        final String filtered = classUnderTest.buildFiltered(model);
+
+        // then — the whole model draws all three boxes; the filtered one drops the empty, non-Core box and
+        // the connector that led to it
+        assertThat(wholeModel).contains("class \"Till\"").contains("class \"CoreThing\"");
+        assertThat(filtered).contains("class \"Store\"").contains("class \"CoreThing\"");
+        assertThat(filtered).doesNotContain("Till").doesNotContain("uses");
+    }
+
+    @Test
+    void graphFiltered_keepsTheBoxesTheWholeModelKeepsAndDropsTheEmptyOnes() {
+        // given — a class with content, an empty connected one, and an empty one in Core
+        final ClassCdd store = withApprovedResponsibility("Store");
+        final ClassCdd till = empty("Till");
+        final ClassCdd coreThing = empty("CoreThing");
+        coreThing.setSubDomain(subDomain("Core", SubDomainClassification.CORE));
+        final DomainModel model = new DomainModel();
+        approved(collaboration(model, "uses", store, till));
+        approved(collaboration(model, "keeps", store, coreThing));
+        model.classList.add(approved(store));
+        model.classList.add(approved(till));
+        model.classList.add(approved(coreThing));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graphFiltered(model);
+
+        // then
+        assertThat(graph.getTitle()).contains("filtered model");
+        assertThat(graph.getNodes()).extracting(UmlDiagramLayout.Node::id)
+                .containsExactlyInAnyOrder("Store", "CoreThing");
+        assertThat(graph.getEdges()).as("the edge to the dropped box is dropped").hasSize(1);
+    }
+
     /**
      * The export never butts an arrow against a class name — PlantUML would read the name's first
      * letter as a direction specifier and draw a phantom class instead.
