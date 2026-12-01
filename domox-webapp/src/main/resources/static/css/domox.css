@@ -1,34 +1,30 @@
+/* Classic Prussion Blue: 003153
+  Rich CyanoType Paper: #1B4F8A or #004182 */
 /* Base link color & decoration */
 a {
-    color: #07b4e5;
+    color: #004182;
     text-decoration: none;
 }
 
 /* Entity header title */
 .objectTitle {
-    color: #07b4e5 !important;
+    color: #004182 !important;
     text-decoration: none;
 }
 /* Entity header icon — match title color */
 .objectIconAndTitlePanel .objectIconFa {
-    color: #07b4e5 !important;
+    color: #004182 !important;
 }
 /* Entity header icon — stay the same color on hover (suppress framework green) */
 .objectIconAndTitlePanel .objectIconFa:hover,
 .objectIconAndTitlePanel a:hover .objectIconFa {
-    color: #07b4e5 !important;
+    color: #004182 !important;
 }
 
 /* Menu bar / primary background */
 .bg-primary {
-    background-color: #8a976e !important;
+    background-color: #004182 !important;
 }
-/* evans DDD
-#07b4e5 blue
-#593f79 violet
-#8a976e green
-#d88d50 orange
-*/
 
 /* ---------------------------------------------------------------------------
    D3 dependency graph in LIST / TABLE views.
