@@ -32,8 +32,26 @@ record Link(String source, String target, String kind, String label, List<Pt> po
         members = members == null ? List.of() : members;
     }
 
-    /** The link kinds; the client picks the stroke colour and the arrowhead from these. */
+    /**
+     * The link kinds; the client picks the stroke colour, the dash, the diamond and the arrowhead from
+     * these.
+     *
+     * <p>They are one per <b>UML notation</b> rather than one per {@code AssociationType}: an
+     * implementation and a generalization are both is-a edges and draw the same arrow (see
+     * {@code ClassDiagram#edgeOf}), while a dependency, an aggregation and a composition each get their
+     * own symbol — the dashed line and the two diamonds are the whole point of the distinction, and a
+     * reader who cannot tell them apart cannot read the model.</p>
+     */
     static final String ASSOCIATION = "association";
 
     static final String GENERALIZATION = "generalization";
+
+    /** A dashed line: one class uses another without owning it ({@code AssociationType#DEPENDENCY}). */
+    static final String DEPENDENCY = "dependency";
+
+    /** A hollow diamond at the <em>source</em>: the part can outlive the whole (PlantUML's {@code *->}). */
+    static final String AGGREGATION = "aggregation";
+
+    /** The same, filled: the part cannot outlive the whole ({@code AssociationType#COMPOSITION}). */
+    static final String COMPOSITION = "composition";
 }

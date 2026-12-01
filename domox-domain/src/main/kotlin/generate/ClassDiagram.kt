@@ -452,7 +452,16 @@ class ClassDiagram {
     private fun edgesOf(dm: DomainModel, inModel: Set<ClassCdd>): List<UmlDiagramLayout.Edge> =
         ModelContent.materialCollaborations(dm).mapNotNull { edgeOf(it, inModel) }
 
-    /** One material collaboration as an edge, or {@code null} when it is not wholly inside the diagram. */
+    /**
+     * One material collaboration as an edge, or {@code null} when it is not wholly inside the diagram.
+     *
+     * <p>The collaboration's [AssociationType] is mapped to the UML **notation** the picture draws, which
+     * is not one-to-one: a generalization and an implementation are both is-a edges and draw the same
+     * arrow, while a dependency, an aggregation and a composition each get their own symbol.  Before this
+     * mapping the picture collapsed everything that was not an is-a edge to a plain grey line, so a
+     * `Report .> User` (dependency) and a `Report -> User` (association) were the same drawing — the model
+     * recorded the distinction and the reader could not see it.</p>
+     */
     private fun edgeOf(asc: CollaboratorCdd, inModel: Set<ClassCdd>): UmlDiagramLayout.Edge? {
         val (source, target) = endsWithin(asc, inModel) ?: return null
         val from = source.candidateName ?: return null
@@ -466,10 +475,22 @@ class ClassDiagram {
         // the same way, so the D3 picture seeds the implementing class below the interface and draws the
         // arrowhead, where a plain association drew a grey line that said nothing about hierarchy.  The PDF
         // keeps the dashed distinction: it renders from `asc.toPlantUmlString()`, not from this mapping.
-        return if (asc.type == AssociationType.GENERALIZATION || asc.type == AssociationType.IMPLEMENTATION) {
-            UmlDiagramLayout.Edge(to, from, UmlDiagramLayout.GENERALIZATION, asc.label())
-        } else {
-            UmlDiagramLayout.Edge(from, to, UmlDiagramLayout.ASSOCIATION, asc.label())
+        //
+        // Every other kind keeps the model's own direction (source -> target): the diamond of an
+        // aggregation or a composition sits at the *whole*, which the model records as the source, and a
+        // dependency points from the user at what it uses.
+        return when (asc.type) {
+            AssociationType.GENERALIZATION, AssociationType.IMPLEMENTATION ->
+                UmlDiagramLayout.Edge(to, from, UmlDiagramLayout.GENERALIZATION, asc.label())
+            AssociationType.DEPENDENCY ->
+                UmlDiagramLayout.Edge(from, to, UmlDiagramLayout.DEPENDENCY, asc.label())
+            AssociationType.AGGREGATION ->
+                UmlDiagramLayout.Edge(from, to, UmlDiagramLayout.AGGREGATION, asc.label())
+            AssociationType.COMPOSITION ->
+                UmlDiagramLayout.Edge(from, to, UmlDiagramLayout.COMPOSITION, asc.label())
+            // A plain association, and a SYNONYM the synthesis left behind — which is a defect rather than
+            // a relation (ModelSynthesis rejects it), so it is drawn as the plain line it would have been.
+            else -> UmlDiagramLayout.Edge(from, to, UmlDiagramLayout.ASSOCIATION, asc.label())
         }
     }
 

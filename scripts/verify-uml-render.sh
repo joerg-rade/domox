@@ -96,7 +96,10 @@ WicketStuff.D3.init({ canvasId: 'd3CanvasFixture', graphData: JSON.stringify(PAY
 // line in it is what a payload from an older server looks like — it is here to keep the client's
 // shrink-to-fit fallback honest.  Box `a` carries the pair `ClassDiagram` now puts on a class box
 // (`objectType` + `candidateId`), so the client's click-through to that class's own page is asserted
-// rather than assumed; `b` and `c` carry neither and must stay inert.
+// rather than assumed; `b` and `c` carry neither and must stay inert.  The last three connectors are the
+// notations the model records beyond a plain line — a dependency (dashed), an aggregation (a hollow
+// diamond at the *source*, which is the whole) and a composition (the same diamond filled).  They used to
+// be drawn as three more identical grey lines, so what is asserted is that the client now tells them apart.
 var FORCE_PAYLOAD = {
   "layout": "uml", "force": true, "title": "Fixture", "canvas": {"width": 600, "height": 400},
   "nodes": [
@@ -111,12 +114,18 @@ var FORCE_PAYLOAD = {
   ],
   "links": [
     {"source": "a", "target": "b", "kind": "generalization", "label": "", "arrow": true},
-    {"source": "c", "target": "a", "kind": "association", "label": "rel"}
+    {"source": "c", "target": "a", "kind": "association", "label": "rel"},
+    {"source": "a", "target": "b", "kind": "dependency", "label": "uses"},
+    {"source": "a", "target": "b", "kind": "aggregation", "label": "owns"},
+    {"source": "a", "target": "b", "kind": "composition", "label": "is part of"}
   ],
   "legend": [
     {"kind": "node", "color": "#3498DB", "label": "Class", "description": "a class box"},
     {"kind": "association", "color": "#7f8c8d", "label": "Association", "description": "a plain line"},
     {"kind": "generalization", "color": "#000000", "label": "Generalization", "description": "an arrow"},
+    {"kind": "dependency", "color": "#7f8c8d", "label": "Dependency", "description": "a dashed line"},
+    {"kind": "aggregation", "color": "#7f8c8d", "label": "Aggregation", "description": "a hollow diamond"},
+    {"kind": "composition", "color": "#7f8c8d", "label": "Composition", "description": "a filled diamond"},
     {"kind": "archetype", "color": "#ffe0b2", "label": "Party", "description": "a Coad/Lefebvre archetype"}
   ]
 };

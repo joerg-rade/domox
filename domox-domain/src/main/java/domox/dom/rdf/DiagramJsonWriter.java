@@ -395,11 +395,24 @@ final class DiagramJsonWriter {
     private static final LegendEntry PACKAGE_LEGEND = new LegendEntry("node", "#3498DB", "Package",
             "a sub-domain, listing the classes that relate to another sub-domain");
 
-    /** The two line kinds, which read the same in every UML diagram. */
+    /**
+     * The line kinds, which read the same in every UML diagram.
+     *
+     * <p>Every row is emitted whether or not the diagram draws that kind — the <b>client</b> drops the
+     * ones no connector uses (see {@code appendUmlLegend}), which is what keeps the legend honest without
+     * the writer having to scan the links, and it is why the static flavour's legend is not narrowed by
+     * the fact that the export can only ever produce two of these.</p>
+     */
     private static final List<LegendEntry> LINE_LEGEND = List.of(
             new LegendEntry("association", "#7f8c8d", "Association", "a plain line between two classes"),
             new LegendEntry("generalization", "#000000", "Generalization",
-                    "the arrow points at the super-class (is-a)"));
+                    "the arrow points at the super-class (is-a)"),
+            new LegendEntry("dependency", "#7f8c8d", "Dependency",
+                    "a dashed line, pointed: one class uses another without owning it"),
+            new LegendEntry("aggregation", "#7f8c8d", "Aggregation",
+                    "a hollow diamond at the whole: the part can outlive it"),
+            new LegendEntry("composition", "#7f8c8d", "Composition",
+                    "a filled diamond at the whole: the part cannot outlive it"));
 
     /** The description every archetype row carries — the archetypes themselves are the model's own. */
     private static final String ARCHETYPE_DESCRIPTION = "a Coad/Lefebvre archetype, which colours the box";

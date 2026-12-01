@@ -83,6 +83,14 @@
     var UML_OVERVIEW_LINK_MAX = 6;
 
     /**
+     * The dash pattern of a **dependency** connector (`AssociationType#DEPENDENCY`), in model units.
+     *
+     * A dependency is UML's "uses" line: the dashed stroke is the only thing that tells it from the plain
+     * association it used to be drawn as, and the distinction is the whole point of recording it.
+     */
+    var UML_DEPENDENCY_DASH = '6 4';
+
+    /**
      * How thick the invisible line that catches the pointer over a connector is (see
      * {@link appendUmlLinkInfo}).
      *
@@ -150,7 +158,7 @@
             .attr('preserveAspectRatio', 'xMidYMid meet');
 
         // One arrowhead marker, reused by every generalization.
-        appendUmlArrowMarker(svg);
+        appendUmlArrowMarkers(svg);
 
         var layer = svg.append('g').attr('class', 'uml-layer');
 
@@ -281,7 +289,10 @@
             .attr('preserveAspectRatio', 'xMidYMid meet');
 
         var layer = svg.append('g').attr('class', 'uml-layer');
-        appendUmlArrowMarker(svg);
+        appendUmlArrowMarkers(svg);
+        // The two diamonds are drawn only here: the export's own geometry — the static flavour — can
+        // produce neither an aggregation nor a composition (see `UmlLayoutDiagrams`).
+        appendUmlDiamondMarkers(svg);
 
         // ---- the boxes, seeded at the rectangle the server chose -----------------
         var nodes = (data.nodes || []).map(function (n) {
@@ -381,7 +392,25 @@
             .attr('class', function (d) { return 'uml-link uml-link-' + d.kind; })
             .attr('stroke', function (d) { return d.kind === 'generalization' ? '#000000' : '#7f8c8d'; })
             .attr('stroke-width', function (d) { return umlLinkWeight(d, asPackage); })
-            .attr('marker-end', function (d) { return d.arrow ? 'url(#uml-generalization-arrow)' : null; });
+            // A dependency is dashed, which is the only thing that tells it from the plain association the
+            // model would otherwise draw it as.
+            .attr('stroke-dasharray', function (d) {
+                return d.kind === 'dependency' ? UML_DEPENDENCY_DASH : null;
+            })
+            // The diamonds sit at the *whole*, which the payload states as the source — the line's start.
+            .attr('marker-start', function (d) {
+                if (d.kind === 'aggregation') return 'url(#uml-aggregation-diamond)';
+                if (d.kind === 'composition') return 'url(#uml-composition-diamond)';
+                return null;
+            })
+            // The is-a triangle, or the open head a dependency points at what it uses with.  Both read the
+            // line's *end*, which for a dependency is the target — the model's own direction is kept (see
+            // `ClassDiagram#edgeOf`).
+            .attr('marker-end', function (d) {
+                if (d.arrow) return 'url(#uml-generalization-arrow)';
+                if (d.kind === 'dependency') return 'url(#uml-dependency-arrow)';
+                return null;
+            });
 
         var labelSel = layer.selectAll('text.uml-link-label')
             .data(links.filter(function (d) { return d.label; }))
@@ -508,14 +537,48 @@
     }
 
     /**
-     * One arrowhead marker, reused by every generalization of both UML paths.
+     * The two diamonds an aggregation and a composition carry, at the end that owns the other.
      *
-     * `orient="auto-start-reverse"` means the same marker serves a line drawn in either direction, which
+     * UML's diamond sits at the **whole**, and the payload states that end as the connector's `source` —
+     * so it is drawn with `marker-start`, at the beginning of the line.  The two differ only in the fill:
+     * hollow for an aggregation (the part can outlive the whole), filled for a composition (it cannot),
+     * which is exactly the distinction the model records in `AssociationType`.
+     *
+     * `refX="0"` places the marker's own origin on the endpoint, so the diamond runs *along* the line
+     * towards the part rather than being centred on the box it belongs to.
+     */
+    function appendUmlDiamondMarkers(svg) {
+        var defs = svg.select('defs').empty() ? svg.append('defs') : svg.select('defs');
+        [['uml-aggregation-diamond', '#ffffff'], ['uml-composition-diamond', '#7f8c8d']]
+            .forEach(function (spec) {
+                defs.append('marker')
+                    .attr('id', spec[0])
+                    .attr('viewBox', '0 0 12 12')
+                    .attr('refX', 0).attr('refY', 6)
+                    .attr('markerWidth', 10).attr('markerHeight', 10)
+                    .attr('orient', 'auto')
+                    .append('path')
+                    .attr('d', 'M 0 6 L 6 0 L 12 6 L 6 12 z')
+                    .attr('fill', spec[1])
+                    .attr('stroke', '#7f8c8d').attr('stroke-width', 1);
+            });
+    }
+
+    /**
+     * The arrowheads, reused by every connector that points somewhere.
+     *
+     * `orient="auto-start-reverse"` means the is-a marker serves a line drawn in either direction, which
      * the force path relies on: it draws a generalization from the sub-class to the super-class so the
      * arrow lands on the super-class, while the static path draws each route as the export stored it.
+     *
+     * The second marker is the **dependency**'s: an open (unfilled) V, because `AssociationType.DEPENDENCY`
+     * is PlantUML's `.>` — a dashed line *with* an arrow, not a bare dashed line, and dropping the arrow
+     * would make the picture say less than the `.puml` download does.  It is filled with `none` so the box
+     * behind it shows through, which is what tells an open head from the is-a triangle.
      */
-    function appendUmlArrowMarker(svg) {
-        svg.append('defs').append('marker')
+    function appendUmlArrowMarkers(svg) {
+        var defs = svg.append('defs');
+        defs.append('marker')
             .attr('id', 'uml-generalization-arrow')
             .attr('viewBox', '0 0 10 10')
             .attr('refX', 10).attr('refY', 5)
@@ -524,6 +587,16 @@
             .append('path')
             .attr('d', 'M 0 0 L 10 5 L 0 10 z')
             .attr('fill', '#000000');
+        defs.append('marker')
+            .attr('id', 'uml-dependency-arrow')
+            .attr('viewBox', '0 0 10 10')
+            .attr('refX', 10).attr('refY', 5)
+            .attr('markerWidth', 9).attr('markerHeight', 9)
+            .attr('orient', 'auto')
+            .append('path')
+            .attr('d', 'M 0 0 L 10 5 L 0 10')
+            .attr('fill', 'none')
+            .attr('stroke', '#7f8c8d').attr('stroke-width', 1.5);
     }
 
     /**
@@ -1125,18 +1198,40 @@
                     .attr('stroke', '#3498db').attr('stroke-width', 1.5);
             } else {
                 // A plain line for an association; the same line capped by an arrow for a
-                // generalization.  The arrow is an explicit triangle so it scales with the legend —
-                // the diagram's marker is sized in stroke-widths, which would not.
+                // generalization, dashed *and* capped by an open arrow for a dependency, and opening with a
+                // hollow (aggregation) or a filled (composition) diamond for the two whole/part relations.
+                // The arrow and the diamonds are explicit shapes so they scale with the legend — the
+                // diagram's markers are sized in stroke-widths, which would not.
                 var generalization = item.kind === 'generalization';
+                var dependency = item.kind === 'dependency';
+                var diamond = item.kind === 'aggregation' || item.kind === 'composition';
+                var headW = 8 * k;
+                var headroom = generalization || dependency;
                 swatch.append('line')
                     .attr('x1', 0).attr('y1', 0)
-                    .attr('x2', generalization ? sample - 8 * k : sample).attr('y2', 0)
-                    .attr('stroke', item.color).attr('stroke-width', 1.5);
+                    .attr('x2', headroom ? sample - headW : sample).attr('y2', 0)
+                    .attr('stroke', item.color).attr('stroke-width', 1.5)
+                    .attr('stroke-dasharray', dependency ? UML_DEPENDENCY_DASH : null);
                 if (generalization) {
                     swatch.append('path')
-                        .attr('d', 'M ' + (sample - 8 * k) + ' ' + (-4 * k)
-                                + ' L ' + sample + ' 0 L ' + (sample - 8 * k) + ' ' + (4 * k) + ' z')
+                        .attr('d', 'M ' + (sample - headW) + ' ' + (-4 * k)
+                                + ' L ' + sample + ' 0 L ' + (sample - headW) + ' ' + (4 * k) + ' z')
                         .attr('fill', item.color);
+                }
+                if (dependency) {
+                    // Open — unfilled — because that is what tells it from the is-a triangle.
+                    swatch.append('path')
+                        .attr('d', 'M ' + (sample - headW) + ' ' + (-4 * k)
+                                + ' L ' + sample + ' 0 L ' + (sample - headW) + ' ' + (4 * k))
+                        .attr('fill', 'none')
+                        .attr('stroke', item.color).attr('stroke-width', 1.5);
+                }
+                if (diamond) {
+                    swatch.append('path')
+                        .attr('d', 'M 0 0 L ' + headW / 2 + ' ' + (-4 * k)
+                                + ' L ' + headW + ' 0 L ' + headW / 2 + ' ' + (4 * k) + ' z')
+                        .attr('fill', item.kind === 'composition' ? item.color : '#ffffff')
+                        .attr('stroke', item.color).attr('stroke-width', 1);
                 }
             }
 

@@ -76,11 +76,20 @@ public final class UmlDiagramLayout {
      */
     public static final String EMPTY_GRAPH = "{\"layout\":\"uml\",\"nodes\":[],\"links\":[],\"legend\":[]}";
 
-    /** The link kinds the client picks its stroke colour and arrowhead from (see {@link Link}). */
+    /** The link kinds the client picks its stroke colour, dash and arrowhead from (see {@link Link}). */
     public static final String ASSOCIATION = Link.ASSOCIATION;
 
     /** @see #ASSOCIATION */
     public static final String GENERALIZATION = Link.GENERALIZATION;
+
+    /** A dashed line — {@code AssociationType#DEPENDENCY}, drawn apart from a plain association. */
+    public static final String DEPENDENCY = Link.DEPENDENCY;
+
+    /** A hollow diamond at the whole — {@code AssociationType#AGGREGATION}. */
+    public static final String AGGREGATION = Link.AGGREGATION;
+
+    /** The same diamond filled — {@code AssociationType#COMPOSITION}. */
+    public static final String COMPOSITION = Link.COMPOSITION;
 
     /**
      * A box's <b>minimum</b> width, in model units — wide enough for a ~22-character class name.  A box is

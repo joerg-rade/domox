@@ -262,6 +262,46 @@ class UmlDiagramLayoutTest {
                 + "\"arrow\":false}]");
     }
 
+    /**
+     * A connector's kind <em>is</em> the UML notation, and the client draws a different symbol for each:
+     * an association is a plain line, a dependency a dashed one, and an aggregation and a composition a
+     * line opening with a diamond.  The writer states the kind it is handed, so what this pins is that a
+     * kind travels through untouched and that none of the new ones borrows the is-a arrowhead.
+     */
+    @Test
+    void carriesEachLinkKindThroughToThePayload() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "g"), node("b", "Beta", "g")),
+                List.of(new UmlDiagramLayout.Edge("a", "b", UmlDiagramLayout.DEPENDENCY, "uses"),
+                        new UmlDiagramLayout.Edge("a", "b", UmlDiagramLayout.AGGREGATION, "owns"),
+                        new UmlDiagramLayout.Edge("a", "b", UmlDiagramLayout.COMPOSITION, "is part of")));
+
+        assertThat(json).contains(
+                "{\"source\":\"a\",\"target\":\"b\",\"kind\":\"dependency\",\"label\":\"uses\",\"arrow\":false}");
+        assertThat(json).contains("\"kind\":\"aggregation\",\"label\":\"owns\",\"arrow\":false}");
+        assertThat(json).contains("\"kind\":\"composition\",\"label\":\"is part of\",\"arrow\":false}");
+        assertThat(json).as("only an is-a edge carries the arrowhead").doesNotContain("\"arrow\":true");
+    }
+
+    /**
+     * The legend carries a row for <b>every</b> line kind — the five UML notations — whether or not the
+     * diagram draws that kind: the <b>client</b> drops the rows no connector uses, so a diagram can never
+     * explain a line that is not on screen and the writer does not have to scan the links to be honest.
+     * This is the same policy the overview's unused Generalization row has always followed.
+     */
+    @Test
+    void explainsEveryLineKindInTheLegend() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "g"), node("b", "Beta", "g")),
+                List.of(new UmlDiagramLayout.Edge("a", "b", UmlDiagramLayout.ASSOCIATION, "has")));
+
+        assertThat(json).contains("{\"kind\":\"dependency\",\"color\":\"#7f8c8d\",\"label\":\"Dependency\",");
+        assertThat(json).contains("\"label\":\"Aggregation\"");
+        assertThat(json).contains("\"label\":\"Composition\"");
+        assertThat(count(json, "\"kind\":\"dependency\"")).as("the legend row alone — no connector is one")
+                .isEqualTo(1);
+    }
+
     /** An edge to a class the diagram does not draw is dropped, not drawn into empty space. */
     @Test
     void dropsAnEdgeWhoseEndpointIsNotDrawn() {

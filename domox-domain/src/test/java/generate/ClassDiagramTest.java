@@ -357,6 +357,35 @@ class ClassDiagramTest {
     }
 
     /**
+     * The picture draws the distinction the model records: a dependency keeps its own kind (the client
+     * dashes the line) and an aggregation its own (the client opens the line with a diamond at the whole).
+     * Both used to be collapsed into a plain association, so a reviewer read the word on the entity page
+     * and then saw two identical grey lines in the diagram — which is the defect this mapping fixes.
+     *
+     * <p>The model's own direction is kept for both: the diamond belongs at the <em>source</em>, which is
+     * the whole, and a dependency points from what uses at what is used.</p>
+     */
+    @Test
+    void graph_keepsTheNotationOfADependencyAndAnAggregation() {
+        // given — the same two classes related twice, once each way
+        final ClassCdd report = withApprovedResponsibility("Report");
+        final ClassCdd user = withApprovedResponsibility("User");
+        final DomainModel model = new DomainModel();
+        approved(collaboration(model, "uses", report, user)).setType(AssociationType.DEPENDENCY);
+        approved(collaboration(model, "owns", report, user)).setType(AssociationType.AGGREGATION);
+        model.classList.add(approved(report));
+        model.classList.add(approved(user));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graph(model);
+
+        // then — each its own kind, both in the model's direction
+        assertThat(graph.getEdges()).containsExactly(
+                new UmlDiagramLayout.Edge("Report", "User", UmlDiagramLayout.DEPENDENCY, "uses"),
+                new UmlDiagramLayout.Edge("Report", "User", UmlDiagramLayout.AGGREGATION, "owns"));
+    }
+
+    /**
      * A class box states the row it stands for — its id, and its <b>Causeway</b> object type — so the
      * picture can make the class name a click-through to that class's own page.  The object type is read
      * from {@link Candidate#getObjectType()} (the {@code @Named} value the framework knows), never from the

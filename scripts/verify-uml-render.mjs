@@ -165,6 +165,21 @@ const MEASURE_FORCE = `(() => {
     routedPaths: layer.querySelectorAll('path').length,
     arrowed: lines.filter(l => l.getAttribute('marker-end')).length,
     strokes: lines.map(l => l.getAttribute('stroke')),
+    // How each connector is drawn, read off the element the client built rather than off the payload: the
+    // dash of a dependency and the diamond an aggregation or a composition opens with (at the *source*,
+    // which is the whole).  The class attribute carries the kind, so a check can name the one it means.
+    notations: lines.map(l => ({
+      kind: (l.getAttribute('class') || '').replace('uml-link uml-link-', ''),
+      dash: l.getAttribute('stroke-dasharray'),
+      start: l.getAttribute('marker-start'),
+      end: l.getAttribute('marker-end')
+    })),
+    // The two diamonds themselves: their id and the fill of the path inside, which is the whole
+    // difference between an aggregation (hollow) and a composition (filled).
+    diamonds: Array.from(svg.querySelectorAll('defs marker')).map(m => ({
+      id: m.getAttribute('id'),
+      fill: m.querySelector('path') ? m.querySelector('path').getAttribute('fill') : null
+    })),
     // The weight of each connector, in payload order.  On a *class* diagram every edge keeps the plain
     // weight: the label is the verb of the relation ("owns", "is a"), so it is not a count to draw.
     linkWidths: lines.map(l => parseFloat(l.getAttribute('stroke-width'))),
@@ -183,7 +198,16 @@ const MEASURE_FORCE = `(() => {
     legendRows: legend ? legend.querySelectorAll('text').length : 0,
     // A legend row prints its label only; the explanation the payload carries for it is the row's tooltip.
     legendTexts: legend ? Array.from(legend.querySelectorAll('text')).map(t => t.textContent) : [],
-    legendTitles: legend ? Array.from(legend.querySelectorAll('title')).map(t => t.textContent) : []
+    legendTitles: legend ? Array.from(legend.querySelectorAll('title')).map(t => t.textContent) : [],
+    // The swatch drawn for each row, in the same order as the labels — so a row's own label indexes its
+    // symbol.  A swatch is a line (dashed or not) and, for a generalization or a whole/part relation, a
+    // path whose fill is the difference between a hollow and a filled diamond.
+    legendSwatches: legend ? Array.from(legend.querySelectorAll('g')).map(g => {
+      const line = g.querySelector('line');
+      const path = g.querySelector('path');
+      return { dash: line ? line.getAttribute('stroke-dasharray') : null,
+               fill: path ? path.getAttribute('fill') : null };
+    }) : []
   });
 })()`;
 
@@ -393,16 +417,49 @@ check('the boxes carry their names',
 check('a super-class name is drawn in italics and a plain class name is not',
     JSON.stringify(f.nameStyles) === JSON.stringify(['italic', 'normal', 'normal']),
     JSON.stringify(f.nameStyles));
-check('one connector per link', f.connectors === 2, String(f.connectors));
+check('one connector per link', f.connectors === 5, String(f.connectors));
 check('no connector is a routed path — a route would be stale after the first tick',
     f.routedPaths === 0, String(f.routedPaths));
-check('only the generalization draws an arrowhead', f.arrowed === 1, String(f.arrowed));
+check('only the generalization draws the is-a arrowhead — the dependency draws its own, open one',
+    f.notations.filter(n => n.end === 'url(#uml-generalization-arrow)').length === 1
+        && f.arrowed === 2,
+    `${f.arrowed} connectors carry an arrowhead`);
 check('the arrow is black and the association grey',
     f.strokes.includes('#000000') && f.strokes.includes('#7f8c8d'), JSON.stringify(f.strokes));
+// The notation each connector draws — the point of the whole change: a dependency is dashed and an
+// aggregation and a composition open with a diamond at the *whole* (the connector's source), where all
+// three used to be drawn as one more identical grey line.
+const notationOf = k => (f.notations.find(n => n.kind === k) || {});
+check('a dependency is drawn dashed — the only thing that tells it from a plain association',
+    !!notationOf('dependency').dash, JSON.stringify(f.notations));
+check('a plain association and a generalization are drawn solid',
+    !notationOf('association').dash && !notationOf('generalization').dash, JSON.stringify(f.notations));
+// A dependency is PlantUML's `.>` — dashed *and* pointed, so the open head has to be there too; an
+// association, an aggregation and a composition point nowhere.
+check('a dependency points at what it uses, with an open arrowhead',
+    notationOf('dependency').end === 'url(#uml-dependency-arrow)',
+    String(notationOf('dependency').end));
+check('the other three notations carry no arrowhead',
+    !notationOf('association').end && !notationOf('aggregation').end && !notationOf('composition').end,
+    JSON.stringify(f.notations.map(n => [n.kind, n.end])));
+check('an aggregation opens with a diamond at the whole',
+    notationOf('aggregation').start === 'url(#uml-aggregation-diamond)',
+    String(notationOf('aggregation').start));
+check('a composition opens with a diamond at the whole',
+    notationOf('composition').start === 'url(#uml-composition-diamond)',
+    String(notationOf('composition').start));
+check('a diamond is drawn on the two whole/part relations and nowhere else',
+    f.notations.filter(n => n.start).length === 2,
+    JSON.stringify(f.notations.map(n => [n.kind, n.start])));
+const diamondFill = id => (f.diamonds.find(d => d.id === id) || {}).fill;
+check('the aggregation diamond is hollow and the composition diamond filled',
+    diamondFill('uml-aggregation-diamond') === '#ffffff'
+        && diamondFill('uml-composition-diamond') === '#7f8c8d',
+    JSON.stringify(f.diamonds));
 // The count-as-weight rule reads the label, so it must stay *off* where the label is a verb: a
 // class diagram's edge says "owns" or "is a", and drawing that as a number is meaningless.
 check('a class-diagram connector keeps the plain weight — its label is a verb, not a count',
-    f.linkWidths.length === 2 && f.linkWidths.every(w => w === 1.5),
+    f.linkWidths.length === 5 && f.linkWidths.every(w => w === 1.5),
     JSON.stringify(f.linkWidths));
 
 check('the attribute compartment is drawn',
@@ -432,19 +489,31 @@ check('the connector label carries a white halo, so a line behind it cannot hide
     f.linkLabel ? `stroke=${f.linkLabel.stroke} paint-order=${f.linkLabel.paintOrder}` : 'no label');
 
 check('the legend is drawn', f.legend);
-check('the legend explains the archetype as well as the node and both link kinds',
-    f.legendRows === 4, String(f.legendRows));
+check('the legend explains the archetype as well as the node and every link kind',
+    f.legendRows === 7, String(f.legendRows));
 // The archetype row's label is the model's own (the fixture's is "Party"), so the check pins the shape:
-// four labels, none of them carrying an explanation after a dash.  The dash is built by code point so
+// seven labels, none of them carrying an explanation after a dash.  The dash is built by code point so
 // that the check cannot be defeated by an escaping slip.
 const EM_DASH = String.fromCharCode(0x2014);
 check('no legend row carries an explanation after a dash — the tooltip does',
-    f.legendTexts.length === 4 && f.legendTexts.every(t => t.indexOf(EM_DASH) === -1)
+    f.legendTexts.length === 7 && f.legendTexts.every(t => t.indexOf(EM_DASH) === -1)
         && f.legendTexts.slice(0, 3).join('|') === 'Class|Association|Generalization',
     JSON.stringify(f.legendTexts));
 check('every legend row keeps its explanation as a tooltip',
-    f.legendTitles.length === 4 && f.legendTitles.every(t => t.length > 0),
+    f.legendTitles.length === 7 && f.legendTitles.every(t => t.length > 0),
     JSON.stringify(f.legendTitles));
+// The legend's own swatch has to look like the line it explains — otherwise the key misleads.  The
+// swatches are in the same order as the labels, so a label indexes its own symbol.
+const swatchOf = label => f.legendSwatches[f.legendTexts.indexOf(label)] || {};
+check('the Association legend row draws a plain solid line',
+    !swatchOf('Association').dash && !swatchOf('Association').fill,
+    JSON.stringify(swatchOf('Association')));
+check('the Dependency legend row draws the dashed line it describes, pointed with an open arrow',
+    !!swatchOf('Dependency').dash && swatchOf('Dependency').fill === 'none',
+    JSON.stringify(swatchOf('Dependency')));
+check('the Aggregation legend row draws a hollow diamond and the Composition row a filled one',
+    swatchOf('Aggregation').fill === '#ffffff' && swatchOf('Composition').fill === '#7f8c8d',
+    JSON.stringify([swatchOf('Aggregation'), swatchOf('Composition')]));
 
 // A class box tied to a domain row is a click-through to that row's own page — the class name in an
 // assembled diagram opens the ClassCdd the review works with.  A box with no row behind it stays inert.
