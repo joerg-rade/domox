@@ -42,6 +42,8 @@ code; `open` — decided *to be decided*; `superseded` — replaced by a later d
 | 2026-11-19 | **De-duplication (§13.7):** only a **pure class match** is de-duplicated — an association is no longer swallowed by its source class. | `UML_GAP_FIX_PLAN.md` §13.7 | settled |
 | 2026-11-19 | **Operation owner (§13.8):** the owner is the sentence's **`nsubj` actor**; the object noun is only the fallback owner (no usable actor) and the receive-verb return type. Measured first: 149/149 owned operations were owned by their object, 0 by the actor. | `UML_GAP_FIX_PLAN.md` §13.8 | settled |
 | 2026-11-20 | **`domox.dom.rules` is split** into `rules.tdr` (the rules), `rules.catalog` (vocabularies) and `rules.lexicon` (linguistic knowledge); `rules` keeps the **7 engine** classes. | `CRC_VOCABULARY_RENAME_SUMMARY.md` item 5 *(archived)* | settled |
+| 2026-11-30 | **TODO-28 — the three `(future)` association patterns are implemented as TDR42–TDR44** (`nmod:from`; transfer-verb `dobj + nmod:to`, VB ∈ {send, forward, route}; `nmod:on`). Each records a **new candidate type** — `DependencyCdd` / `AggregationCdd` — that `CandidateFactory` maps to `AssociationType.DEPENDENCY` / `AGGREGATION`, the same mechanism `GeneralizationCdd`/`SynonymCdd` already used. TDR43 overlaps TDR18 on the same `dobj + nmod:to` pair (first type to reach `findOrCreate` wins); the Phase-1 retrofit of TDR18–TDR20 would remove it. | `docs/association-type-categorization.md` §3–§4 | settled |
+| 2026-11-30 | **TODO-29 — Arora's `"may be"` / `conj:or` generalization is *implemented* (TDR45), not marked out of scope.** The **subject is the parent** and the predicate-nominal head + every `conj:or` alternative are the children — the reverse of TDR38's role assignment — so the **modal (`may`/`might`/`can`/…) is required** as the distinguishing trigger. Uses the previously-unused `CONJ_OR` type. | `docs/scratch_pad/rules/RULES_REGISTRY.md` §Group 6; `docs/scratch_pad/scratch_pad.md` | settled |
 
 ### 2.2 The metamodel — CRC vocabulary and persistence
 
@@ -132,7 +134,7 @@ code; `open` — decided *to be decided*; `superseded` — replaced by a later d
 
 | Decision area | Owning document |
 |---|---|
-| Extraction rules (TDR1–TDR41) and the FIX-1…FIX-8 waves | `docs/scratch_pad/UML_GAP_FIX_PLAN.md` |
+| Extraction rules (TDR1–TDR45) and the FIX-1…FIX-8 waves | `docs/scratch_pad/UML_GAP_FIX_PLAN.md` |
 | The review plan, per-pass policy and the executed run | `docs/scratch_pad/MODEL_REVIEW_PLAN.md` |
 | The review *method* (one-file entry point) | `docs/scratch_pad/REVIEW_PLAYBOOK.md` |
 | What the reviews are *for*; the UML verdicts | `docs/scratch_pad/MODEL_UML_READINESS_REVIEW.md` |

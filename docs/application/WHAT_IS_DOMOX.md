@@ -62,10 +62,10 @@ The rules are organized into categories:
 | Category | Rules | What they extract |
 |----------|-------|-------------------|
 | **Entity & Attribute** | TDR1-TDR13 | Classes (entities) and properties (attributes) from subjects, objects, compounds, possessives, etc. |
-| **Relationship** | TDR14-TDR23 | Associations between entities — who does what to whom |
+| **Relationship** | TDR14-TDR23, TDR42-TDR44 | Associations between entities — who does what to whom; TDR42–TDR44 add directional `DEPENDENCY` (`nmod:from`, transfer-verb `nmod:to`) and `AGGREGATION` (`nmod:on`) |
 | **Descriptor & Multiplicity** | TDR24-TDR26 | Entity descriptors (TDR24) and multiplicity constraints (TDR25-TDR26) |
 | **Operation & Action** | TDR27-TDR37 | Input/output data flows, user actions, system actions, exceptions, control flow |
-| **Business Extension** | TDR38-TDR39 | Business-level actions and service concepts beyond CRUD verbs |
+| **Generalization & Synonym** | TDR38-TDR41, TDR45 | is-a, kind-of/type-of, adjectival-classifier, synonym, and the "may be … or …" generalization |
 
 **Example — TDR1 (Entity Extraction):**
 - **Pattern:** `nsubj(verb, noun)` where verb is a verb POS and noun is NOT a basic attribute

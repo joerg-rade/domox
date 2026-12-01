@@ -1,18 +1,18 @@
-# TypedDependency Rules (TDR1-TDR41) - Complete Registry
+# TypedDependency Rules (TDR1-TDR45) - Complete Registry
 
 ## Overview
-The TypedDependency Rules (TDR) system is a rule-based framework for extracting domain models from natural language requirements using Stanford CoreNLP dependency parse trees. All 41 rules are implemented using the RuleBook framework with Spring integration (@RuleBean annotation).
+The TypedDependency Rules (TDR) system is a rule-based framework for extracting domain models from natural language requirements using Stanford CoreNLP dependency parse trees. All 45 rules are implemented using the RuleBook framework with Spring integration (@RuleBean annotation).
 
 ## Rule Registration & Autowiring
 
 ### Spring Configuration
-All rules are automatically registered as Spring beans through the `@RuleBean` annotation. The framework scans the `domox.dom.rules` package **tree** at application startup (`RuleBookRunner` matches every sub-package with `startsWith("domox.dom.rules")`), and the 41 rules themselves live in `domox.dom.rules.tdr`.
+All rules are automatically registered as Spring beans through the `@RuleBean` annotation. The framework scans the `domox.dom.rules` package **tree** at application startup (`RuleBookRunner` matches every sub-package with `startsWith("domox.dom.rules")`), and the 45 rules themselves live in `domox.dom.rules.tdr`.
 
 **Key Details:**
 - **Framework**: RuleBook (Delivered Technologies)
 - **Integration**: Spring with @RuleBean annotation
 - **Package**: `domox.dom.rules.tdr` (the rules); the package tree root is `domox.dom.rules`
-- **Rule Execution**: Sequential by order number (TDR1.order=1 through TDR41.order=41)
+- **Rule Execution**: Sequential by order number (TDR1.order=1 through TDR45.order=45)
 
 ### Automatic Bean Discovery
 Rules are discovered through Spring's component scanning:
@@ -88,6 +88,16 @@ Extract relationships between entities and their actions.
 | TDR21 | nsubj(V,E1) & nmod:in(V,E2) | E1 (V in) E2 |
 | TDR22 | nsubj(V,E1) & nmod:for(V,E2) | E1 (V for) E2 |
 | TDR23 | nmod:as(V,E1) & dobj(V,E2) | E1 (V) E2 |
+| TDR42 | nsubj(V,E1) & nmod:from(V,E2) | E1 (V from) E2 — **`DependencyCdd`** (`DEPENDENCY`) |
+| TDR43 | dobj(V,E1) & nmod:to(V,E2), V ∈ {send, forward, route} | E1 (V to) E2 — **`DependencyCdd`** (`DEPENDENCY`) |
+| TDR44 | nmod:on(E1,E2) | E1 (on) E2 — **`AggregationCdd`** (`AGGREGATION`) |
+
+**TDR42–TDR44** were added by TODO-28 (the three `(future)` patterns in
+`docs/association-type-categorization.md`).  They are the first relationship rules to carry a
+non-default `AssociationType`: they record the candidate types `DependencyCdd` / `AggregationCdd`,
+which `CandidateFactory` maps to `AssociationType.DEPENDENCY` / `AGGREGATION` (the pattern
+`GeneralizationCdd`/`SynonymCdd` already used).  TDR43 overlaps TDR18 on the same `dobj + nmod:to`
+pair — see the note in the categorization doc.
 
 ### Group 3: Descriptor & Multiplicity Rules (TDR24-TDR26)
 Extract entity descriptors (TDR24) and multiplicity constraints (TDR25-TDR26).
@@ -195,7 +205,7 @@ domox-domain/src/main/java/domox/dom/rules/          (the engine, 7 files)
 ├── RuleMatch.java / RuleMatchRepository.java / RuleMatchSignature.java
 ├── RuleMatches.java / CandidateFactory.java / CandidateResolver.java
 ├── NlpProperties.java
-├── tdr/          (42)  ← TypedDependencyRule.java + TDR1.java through TDR41.java
+├── tdr/          (46)  ← TypedDependencyRule.java + TDR1.java through TDR45.java
 ├── catalog/      (5)   ← Action/ActionVocabulary/BasicAttribute/Generalization/SynonymCatalog
 └── lexicon/      (8)   ← NounType, NounTypeLexicon, UseCaseBlockedNouns, AssociationLabel,
                           MultiplicityEvidence/Notation, ResponsibilityOwner/ParameterExtraction
@@ -242,9 +252,9 @@ Expected: 41 files
 ## Group 6: Generalization / Inheritance Rules — Literature Research
 
 > **Status 2026-11-30.** This header used to read "**not yet implemented** in any TDR rule", which was
-> **stale**: the generalization rules below (**TDR38–TDR41**) **are** implemented. What remains
-> unimplemented is **one** literature pattern — Arora's `"may be"` / `conj:or` generalization
-> ("X may be A or B") — tracked as `TODO.md` TODO-29.
+> **stale**: the generalization rules below (**TDR38–TDR41**) **are** implemented.  The last remaining
+> literature pattern — Arora's `"may be"` / `conj:or` generalization ("X may be A or B") — is now
+> implemented as **TDR45** (TODO-29), so **every** Group-6 pattern in the literature review has a rule.
 
 The literature review below is the basis for the implemented rules; it comes from the MODELS'16 Arora et al. paper, which in turn synthesizes the Yue et al. (2011) survey and Abbott (1983).
 
@@ -274,6 +284,7 @@ The literature review below is the basis for the implemented rules; it comes fro
 | Copula generalization | **TDR38** | `nsubj(ParentHead, ChildNoun)` + `cop(ParentHead, is/are)` + `det(ParentHead, a/an)` | Arora B5 | A=NN, B=NN; skip "kind"/"type"/"sort" (see TDR39) | `Child --|> Parent` |
 | Kind-of/Type-of generalization | **TDR39** | `nmod:of(TypeKindNoun, ParentNoun)` where TypeKindNoun contains "kind"/"type"/"sort" | Arora B5, Yue survey | B=NN; scan sentence for `nsubj(TypeKindNoun, ChildNoun)` | `Child --|> Parent` |
 | Adjectival classifier generalization | **TDR40** | `amod(Noun, Adjective)` where adjective is a classifier | Arora D3 | A=NN, B=JJ/VBG; exclude evaluative adjectives and copula nouns | `Adj+Noun --|> Noun` |
+| "may be" alternation | **TDR45** | `nsubj(Y, X)` + modal `aux(Y, may)`/`cop(Y, be)` + `conj:or(Y, A)` | Arora B5 | A=NN, B=NN; subject = parent, head + alternatives = children | `Y --|> X`, `A --|> X` |
 
 ### Implementation Details
 
@@ -289,8 +300,15 @@ The literature review below is the basis for the implemented rules; it comes fro
 - **when()**: Accepts `amod(Noun, Adjective)` where the adjective is a classifier (not in a stop list and not evaluative), the noun is not in a copula relation (to avoid TDR38/39 overlap), and both POS types are valid.
 - **then()**: Creates a `GeneralizationCdd` RuleMatch with `candidateName=Adjective+Noun` (e.g. "LinkedDevice") and `relatedCandidateName=Noun` (e.g. "Device").
 
+#### TDR45 — "may be" / conj:or generalization
+- **when()**: Accepts `nsubj(Y, X)` where both are nouns, the sentence contains a modal (`aux(Y, may|might|can|could|must|shall|should|will|would)` or a `cop(Y, be)`), and at least one `conj:or(Y, A)` with a noun dependent.
+- **then()**: The **subject X is the parent** (the general category named before "may be"); the predicate-nominal head Y and every `conj:or` alternative A are its children.  Each child is named from its `amod` modifiers plus its noun (e.g. "premium service" → `PremiumService`), and a child that reduces to the parent's own name is skipped.
+- **Note:** this is the opposite role assignment from TDR38 (where the subject is the *child*) — hence the modal is required as the distinguishing trigger.  Uses the existing `CONJ_OR` type / `nmodOr()` predicate, previously unused.
+- **then()** (cont.): creates one `GeneralizationCdd` RuleMatch per child (`candidateName=child`, `relatedCandidateName=parent`).
+
 #### Phase 2 Integration
 - `RuleMatches.createCandidateFromMatch()` handles `"GeneralizationCdd"` candidateType by creating both `ClassCdd` entities (child and parent) and an `CollaboratorCdd` with `AssociationType.GENERALIZATION`.
+- `"DependencyCdd"` → `AssociationType.DEPENDENCY` and `"AggregationCdd"` → `AssociationType.AGGREGATION` (TDR42–TDR44) go through the shared `CandidateFactory#createAssociation` helper.
 - `AssociationCandidates.create()` and `findOrCreate()` now accept an optional `AssociationType` parameter.
 
 #### New Predicates Added
@@ -334,3 +352,6 @@ The following predicates were added to `TypedDependencyPredicates`:
 8. ✅ Add Phase-2 mapping for `SynonymCdd` → `CollaboratorCdd(SYNONYM)` + `AssociationType.SYNONYM`
 9. ✅ Add integration tests for TDR41 in TypedDependencyRulesTest and RuleMatchesTest
 10. ✅ Update RULES_EXAMPLES.md with before/after examples for the synonym rules
+11. ✅ Implement TDR42–TDR44 (the three `(future)` association patterns — TODO-28) with tests
+12. ✅ Add `DependencyCdd`/`AggregationCdd` candidate-type mapping to `CandidateFactory`
+13. ✅ Implement TDR45 (Arora's `"may be"` / `conj:or` generalization — TODO-29) with tests

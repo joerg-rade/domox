@@ -5,7 +5,7 @@ Patterns scanned in NL text:
 - `"is a"` / `"are a"` → X is a Y → Y --|> X
 - `"type of"` → X is a type of Y → Y --|> X
 - `"kind of"` → X is a kind of Y → Y --|> X
-- `"may be"` → X may be Y1 or Y2 → Y --|> Y1, Y --|> Y2
+- `"may be"` → X may be Y1 or Y2 → Y --|> Y1, Y --|> Y2  *(implemented as **TDR45** — the subject is the parent, the alternatives are children)*
 
 **Limitation (Arora):** "Rarely triggered in industrial NL requirements; authors must consciously write these patterns."
 
@@ -201,6 +201,19 @@ POS-Matching heuristic).
 - `NlpProperties`: added `synonymMarkers`; `application.yml`: added `synonym-markers`
 - `RuleMatches.createCandidateFromMatch()` handles `"SynonymCdd"` → creates two `ClassCdd` + a `CollaboratorCdd` with `AssociationType.SYNONYM`
 - 5 new TDR41 tests in `TypedDependencyRulesTest.java`, 2 in `RuleMatchesTest.java`, 1 in `NlpConfigBindingTest.java` (all pass)
+
+### TDR42-TDR45: Association patterns + "may be" generalization — IMPLEMENTED ✅ (TODO-28 / TODO-29)
+
+1. **TDR42** (`nmod:from`): `nsubj(VB,E1) + nmod:from(VB,E2)` → `Customer .> System` (`DEPENDENCY`)
+2. **TDR43** (transfer verb): `dobj(VB,E1) + nmod:to(VB,E2)`, VB ∈ {send, forward, route} → `Report .> User` (`DEPENDENCY`)
+3. **TDR44** (`nmod:on`): `nmod:on(E1,E2)` → `Notification *-> Device` (`AGGREGATION`)
+4. **TDR45** ("may be"): `nsubj(Y,X) + aux/cop(Y, may) + conj:or(Y, A)` → `PremiumService --|> Service`, `NormalService --|> Service`
+
+### Supporting Changes
+- `DependencyTypePredicates`: added `nmodOn()` and `aux()` predicates
+- `CandidateFactory`: `"DependencyCdd"` → `AssociationType.DEPENDENCY`, `"AggregationCdd"` → `AssociationType.AGGREGATION` (shared `createAssociation` helper)
+- 10 new tests in `TypedDependencyRulesTest.java`, 2 in `CandidateFactoryTest.java` (all pass)
+- TDR42–TDR44 close the three `(future)` rows in `docs/association-type-categorization.md`; TDR45 closes the last unimplemented Group-6 literature pattern
 
 ---
 #### Tools

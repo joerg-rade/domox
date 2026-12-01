@@ -5,7 +5,7 @@ index**, not a source of truth: every item names the document that owns it, and 
 the two disagree**.
 
 **Compiled / reconciled.** 2026-11-30. This revision **removes the closed history** that used to fill
-this file (the nine "Closed …" sweeps, TODO-01…24, 30 and 31). That history is preserved in git and
+this file (the nine "Closed …" sweeps, TODO-01…24, 28, 29, 30 and 31). That history is preserved in git and
 summarised in `DECISIONS.md`; **do not re-open a closed item** — if it needs to come back, it comes back
 as a new decision in `DECISIONS.md`, not as a resurrected row here.
 
@@ -45,15 +45,13 @@ of the change.
 
 | ID | Area | Issue (one line) | Pri | Effort | Risk |
 |---|---|---|---|---|---|
-| **TODO-29** | Extraction / docs | The stale Group-6 header in `RULES_REGISTRY.md` says its rules are "not yet implemented" while TDR38–41 exist; and Arora's `conj:or` ("may be") generalization is unimplemented | P3 | M | Low |
-| **TODO-28** | Extraction | The three `(future)` association patterns in `association-type-categorization.md` are documented but not implemented | P3 | M | Low |
 | **TODO-33** | Model meaning | **P11** — the `Service`-kind subtypes (`AnxiousService`, …) are a `Description`, not subclasses | P3 | M | Low |
 | **TODO-32** | Model meaning | **P10** — the `Pet`-state subtypes (`AdoptablePet`, `UnwellPet`, …) are states of a `Pet`, not subtypes | P3 | M | Low |
 | **TODO-27** | Capability | Event-detection rules (`EVENTS.md`) not implemented — scope decision first | P3 | L | Low |
 | **TODO-25** | Capability | Pattern catalogue (Phase 2) + completion tools (Phase 3) not implemented; gist grounding *is* done | P3 | L | Low |
 | **TODO-26** | Capability | "Suggest missing model elements" — DoMoX only reviews what it extracted | P3 | XL | Low |
 
-**Count.** 7 open items, all **P3** — the model, the pipeline and the diagram have no open defect.
+**Count.** 5 open items, all **P3** — the model, the pipeline and the diagram have no open defect.
 
 ---
 
@@ -61,28 +59,6 @@ of the change.
 
 Each entry names the document that owns it, what is open, the failure it lets through, the concrete
 improvement, and the condition that closes it.
-
-#### TODO-29 — Generalization literature gaps + the stale Group-6 header · P3 · M · Risk Low
-
-- **Source:** `docs/scratch_pad/rules/RULES_REGISTRY.md` §Group 6; `docs/scratch_pad/scratch_pad.md`.
-- **Open:** the Group-6 header still says the patterns are "**not yet implemented** in any TDR rule"
-  while TDR38/TDR39/TDR40/TDR41 are implemented below it — a stale claim. Separately, Arora's
-  `"may be"` / `conj:or` generalization ("X may be A or B") is described but not implemented.
-- **Risk if skipped:** the registry misleads a reader about what exists; one literature pattern stays
-  unavailable.
-- **Area of improvement:** rewrite the Group-6 header to describe the implemented rules, and either
-  implement the `conj:or` pattern or mark it deliberately out of scope.
-- **Done when:** the header matches the table and the `conj:or` case has an explicit status.
-
-#### TODO-28 — The "(future)" association patterns · P3 · M · Risk Low
-
-- **Source:** `docs/association-type-categorization.md` (rows marked *(future)*).
-- **Open:** `nmod:from(VB, E2)`, `dobj + nmod:to` with send/forward/route, and `nmod:on(E1, E2)` are
-  documented as intended `DEPENDENCY` / `AGGREGATION` signals but are not implemented.
-- **Risk if skipped:** genuine relationships (a customer *receives from* a system) are never extracted.
-- **Area of improvement:** implement the three patterns as TDR rules with tests, updating the
-  categorization table's status column.
-- **Done when:** the *(future)* marker is replaced by the rule id.
 
 #### TODO-33 — P11: `ServiceType` as a `DESCRIPTION` · P3 · M · Risk Low
 
@@ -158,26 +134,22 @@ improvement, and the condition that closes it.
 %% classDef (an UNSTYLED box renders dark-on-dark in the IntelliJ Cline plugin).  See
 %% docs/formatting/readability-guide.md.
 flowchart TD
-    classDef cheap fill:#E9F7EC,stroke:#3FA65A,stroke-width:2px,color:#3D3630
     classDef mid fill:#E6F6F4,stroke:#2FA79B,stroke-width:2px,color:#3D3630
     classDef big fill:#F0EBFB,stroke:#7C5CD1,stroke-width:2px,color:#3D3630
 
-    A["1 · TODO-29 — fix the stale header,<br/>decide conj:or (cheap, no code)"]:::cheap
-    B["2 · TODO-28 — the three (future)<br/>association rules"]:::mid
-    C["3 · TODO-33 then TODO-32 —<br/>P11 ServiceType, then P10 PetState"]:::mid
-    D["4 · TODO-27 — decide whether<br/>events are in scope"]:::mid
-    E["5 · TODO-25 — pattern catalogue<br/>+ completion tools"]:::big
-    F["6 · TODO-26 — suggest missing<br/>model elements (needs TODO-25)"]:::big
+    A["1 · TODO-33 then TODO-32 —<br/>P11 ServiceType, then P10 PetState"]:::mid
+    B["2 · TODO-27 — decide whether<br/>events are in scope"]:::mid
+    C["3 · TODO-25 — pattern catalogue<br/>+ completion tools"]:::big
+    D["4 · TODO-26 — suggest missing<br/>model elements (needs TODO-25)"]:::big
 
-    A --> B --> C --> D --> E --> F
+    A --> B --> C --> D
 ```
 
-**Read it as one column.** The order is *cheapest-and-most-contained first*: TODO-29 is a doc fix with
-no code; TODO-28 is three self-contained rules; TODO-33/TODO-32 are the two remaining pattern
-normalisations (record the decision in `DECISIONS.md` first, then implement as pipeline phases — P11
-before P10, because `ServiceType` is the smaller vocabulary); TODO-27 is a scope decision; TODO-25/26
-are the only genuinely new subsystem, and TODO-26 depends on TODO-25.
+**Read it as one column.** The order is *cheapest-and-most-contained first*: TODO-33/TODO-32 are the
+two remaining pattern normalisations (record the decision in `DECISIONS.md` first, then implement as
+pipeline phases — P11 before P10, because `ServiceType` is the smaller vocabulary); TODO-27 is a scope
+decision; TODO-25/26 are the only genuinely new subsystem, and TODO-26 depends on TODO-25.
 
-**Nothing here blocks anything else** — all seven are P3 backlog, so any one can be picked up
+**Nothing here blocks anything else** — all five are P3 backlog, so any one can be picked up
 independently, and the whole file can be deferred without a defect surviving.
 

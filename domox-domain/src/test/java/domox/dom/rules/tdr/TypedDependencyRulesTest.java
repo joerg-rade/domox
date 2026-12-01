@@ -202,6 +202,18 @@ public class TypedDependencyRulesTest {
     private TDR41 tdr41;
 
     @Autowired
+    private TDR42 tdr42;
+
+    @Autowired
+    private TDR43 tdr43;
+
+    @Autowired
+    private TDR44 tdr44;
+
+    @Autowired
+    private TDR45 tdr45;
+
+    @Autowired
     private TDR25 tdr25;
 
     @Autowired
@@ -968,6 +980,10 @@ public class TypedDependencyRulesTest {
         assertThat(tdr39).as("TDR39 bean should be discoverable through Spring component scanning").isNotNull();
         assertThat(tdr40).as("TDR40 bean should be discoverable through Spring component scanning").isNotNull();
         assertThat(tdr41).as("TDR41 bean should be discoverable through Spring component scanning").isNotNull();
+        assertThat(tdr42).as("TDR42 bean should be discoverable through Spring component scanning").isNotNull();
+        assertThat(tdr43).as("TDR43 bean should be discoverable through Spring component scanning").isNotNull();
+        assertThat(tdr44).as("TDR44 bean should be discoverable through Spring component scanning").isNotNull();
+        assertThat(tdr45).as("TDR45 bean should be discoverable through Spring component scanning").isNotNull();
     }
 
     // ======== TDR36 Tests: Validation operations (nsubj with "validate") ========
@@ -1360,6 +1376,250 @@ public class TypedDependencyRulesTest {
         tdr41.nextTd = null;
 
         assertThat(tdr41.when()).as("TDR41 should NOT fire for a marker verb not in the vocabulary").isFalse();
+    }
+
+    // ======== TDR42 Tests: "from" directional dependency (TODO-28) ========
+
+    /**
+     * "Customer receives Order from System" → nsubj(receives, Customer) + nmod:from(receives, System)
+     * fires and records a DependencyCdd (→ AssociationType.DEPENDENCY) Customer .> System.
+     */
+    @Test
+    public void tdr42_recognisesFromDependency() {
+        Sentence sentence = new Sentence();
+        addToken(0, "customer", PartOfSpeechType.NN);
+        addToken(1, "receive", PartOfSpeechType.VB);
+        addToken(2, "order", PartOfSpeechType.NN);
+        addToken(3, "from", PartOfSpeechType.IN);
+        addToken(4, "system", PartOfSpeechType.NN);
+
+        // nsubj(receive, customer) — the currentTd for TDR42
+        TypedDependency td = createTypedDependency(sentence, TdType.NSUBJ, 1, 0);
+        // nmod:from(receive, system) — the directional source
+        createTypedDependency(sentence, TdType.NMOD_FROM, 1, 4);
+
+        tdr42.currentTd = td;
+        tdr42.previousTd = null;
+        tdr42.nextTd = null;
+
+        assertThat(tdr42.when()).as("TDR42 should fire for nsubj + nmod:from").isTrue();
+        tdr42.then();
+
+        RuleMatch match = tdr42.ruleMatches.findByRuleClassName("TDR42").stream()
+                .filter(m -> m.getTypedDependency() == td
+                        && "DependencyCdd".equals(m.getCandidateType()))
+                .findFirst()
+                .orElse(null);
+        assertThat(match).as("TDR42 should have created a DependencyCdd match").isNotNull();
+        assertThat(match.getCandidateName()).isEqualTo("Customer");
+        assertThat(match.getRelatedCandidateName()).isEqualTo("System");
+    }
+
+    @Test
+    public void tdr42_doesNotFireWithoutFromPhrase() {
+        Sentence sentence = new Sentence();
+        addToken(0, "customer", PartOfSpeechType.NN);
+        addToken(1, "receive", PartOfSpeechType.VB);
+
+        tdr42.currentTd = createTypedDependency(sentence, TdType.NSUBJ, 1, 0);
+        tdr42.previousTd = null;
+        tdr42.nextTd = null;
+
+        assertThat(tdr42.when()).as("TDR42 should NOT fire without an nmod:from dependency").isFalse();
+    }
+
+    // ======== TDR43 Tests: transfer-verb "to" dependency (TODO-28) ========
+
+    /**
+     * "System sends Report to User" → dobj(send, Report) + nmod:to(send, User), verb ∈ transfer set,
+     * fires and records a DependencyCdd Report .> User.
+     */
+    @Test
+    public void tdr43_recognisesTransferToDependency() {
+        Sentence sentence = new Sentence();
+        addToken(0, "system", PartOfSpeechType.NN);
+        addToken(1, "send", PartOfSpeechType.VBZ);
+        addToken(2, "report", PartOfSpeechType.NN);
+        addToken(3, "to", PartOfSpeechType.IN);
+        addToken(4, "user", PartOfSpeechType.NN);
+
+        // dobj(send, report) — the currentTd for TDR43
+        TypedDependency td = createTypedDependency(sentence, TdType.OBJ, 1, 2);
+        // nmod:to(send, user) — the transfer target
+        createTypedDependency(sentence, TdType.OBL_TO, 1, 4);
+
+        tdr43.currentTd = td;
+        tdr43.previousTd = null;
+        tdr43.nextTd = null;
+
+        assertThat(tdr43.when()).as("TDR43 should fire for a transfer verb with dobj + nmod:to").isTrue();
+        tdr43.then();
+
+        RuleMatch match = tdr43.ruleMatches.findByRuleClassName("TDR43").stream()
+                .filter(m -> m.getTypedDependency() == td
+                        && "DependencyCdd".equals(m.getCandidateType()))
+                .findFirst()
+                .orElse(null);
+        assertThat(match).as("TDR43 should have created a DependencyCdd match").isNotNull();
+        assertThat(match.getCandidateName()).isEqualTo("Report");
+        assertThat(match.getRelatedCandidateName()).isEqualTo("User");
+    }
+
+    @Test
+    public void tdr43_doesNotFireForNonTransferVerb() {
+        Sentence sentence = new Sentence();
+        addToken(0, "place", PartOfSpeechType.VB);
+        addToken(1, "order", PartOfSpeechType.NN);
+        addToken(2, "to", PartOfSpeechType.IN);
+        addToken(3, "warehouse", PartOfSpeechType.NN);
+
+        tdr43.currentTd = createTypedDependency(sentence, TdType.OBJ, 0, 1);
+        createTypedDependency(sentence, TdType.OBL_TO, 0, 3);
+        tdr43.previousTd = null;
+        tdr43.nextTd = null;
+
+        assertThat(tdr43.when()).as("TDR43 should NOT fire for a non-transfer verb").isFalse();
+    }
+
+    @Test
+    public void tdr43_doesNotFireWithoutToPhrase() {
+        Sentence sentence = new Sentence();
+        addToken(0, "system", PartOfSpeechType.NN);
+        addToken(1, "send", PartOfSpeechType.VBZ);
+        addToken(2, "report", PartOfSpeechType.NN);
+
+        tdr43.currentTd = createTypedDependency(sentence, TdType.OBJ, 1, 2);
+        tdr43.previousTd = null;
+        tdr43.nextTd = null;
+
+        assertThat(tdr43.when()).as("TDR43 should NOT fire without an nmod:to dependency").isFalse();
+    }
+
+    // ======== TDR44 Tests: "on" surface aggregation (TODO-28) ========
+
+    /**
+     * "notifications on device" → nmod:on(notifications, device) fires and records an AggregationCdd
+     * (→ AssociationType.AGGREGATION) Notifications *-> Device.
+     */
+    @Test
+    public void tdr44_recognisesOnAggregation() {
+        Sentence sentence = new Sentence();
+        addToken(0, "notification", PartOfSpeechType.NNS);
+        addToken(1, "on", PartOfSpeechType.IN);
+        addToken(2, "device", PartOfSpeechType.NN);
+
+        // nmod:on(notification, device) — the currentTd for TDR44
+        TypedDependency td = createTypedDependency(sentence, TdType.NMOD_ON, 0, 2);
+
+        tdr44.currentTd = td;
+        tdr44.previousTd = null;
+        tdr44.nextTd = null;
+
+        assertThat(tdr44.when()).as("TDR44 should fire for nmod:on with two nouns").isTrue();
+        tdr44.then();
+
+        RuleMatch match = tdr44.ruleMatches.findByRuleClassName("TDR44").stream()
+                .filter(m -> m.getTypedDependency() == td
+                        && "AggregationCdd".equals(m.getCandidateType()))
+                .findFirst()
+                .orElse(null);
+        assertThat(match).as("TDR44 should have created an AggregationCdd match").isNotNull();
+        assertThat(match.getCandidateName()).isEqualTo("Notification");
+        assertThat(match.getRelatedCandidateName()).isEqualTo("Device");
+    }
+
+    @Test
+    public void tdr44_doesNotFireForNonSurfacePreposition() {
+        Sentence sentence = new Sentence();
+        addToken(0, "item", PartOfSpeechType.NN);
+        addToken(1, "in", PartOfSpeechType.IN);
+        addToken(2, "warehouse", PartOfSpeechType.NN);
+
+        tdr44.currentTd = createTypedDependency(sentence, TdType.NMOD_IN, 0, 2);
+        tdr44.previousTd = null;
+        tdr44.nextTd = null;
+
+        assertThat(tdr44.when()).as("TDR44 should NOT fire for a preposition other than 'on'").isFalse();
+    }
+
+    // ======== TDR45 Tests: "may be" / conj:or generalization (TODO-29) ========
+
+    /**
+     * "Service may be premium service or normal service" → nsubj(service, service) + aux(service, may)
+     * + conj:or(service, service) records PremiumService --|> Service and NormalService --|> Service.
+     */
+    @Test
+    public void tdr45_recognisesMayBeAlternation() {
+        Sentence sentence = new Sentence();
+        addToken(0, "service", PartOfSpeechType.NN);
+        addToken(1, "may", PartOfSpeechType.MD);
+        addToken(2, "be", PartOfSpeechType.VB);
+        addToken(3, "premium", PartOfSpeechType.JJ);
+        addToken(4, "service", PartOfSpeechType.NN);
+        addToken(5, "or", PartOfSpeechType.CC);
+        addToken(6, "normal", PartOfSpeechType.JJ);
+        addToken(7, "service", PartOfSpeechType.NN);
+
+        // nsubj(service[4], service[0]) — the currentTd for TDR45 (subject = parent)
+        TypedDependency td = createTypedDependency(sentence, TdType.NSUBJ, 4, 0);
+        createTypedDependency(sentence, TdType.AUX, 4, 1);        // aux(service[4], may)
+        createTypedDependency(sentence, TdType.COP, 4, 2);        // cop(service[4], be)
+        createTypedDependency(sentence, TdType.AMOD, 4, 3);       // amod(service[4], premium)
+        createTypedDependency(sentence, TdType.CONJ_OR, 4, 7);    // conj:or(service[4], service[7])
+        createTypedDependency(sentence, TdType.AMOD, 7, 6);       // amod(service[7], normal)
+
+        tdr45.currentTd = td;
+        tdr45.previousTd = null;
+        tdr45.nextTd = null;
+
+        assertThat(tdr45.when()).as("TDR45 should fire for the 'may be … or …' alternation").isTrue();
+        tdr45.then();
+
+        List<RuleMatch> matches = tdr45.ruleMatches.findByRuleClassName("TDR45").stream()
+                .filter(m -> "GeneralizationCdd".equals(m.getCandidateType()))
+                .collect(Collectors.toList());
+        assertThat(matches).as("both alternatives become children of the subject").hasSize(2);
+        assertThat(matches).extracting(RuleMatch::getCandidateName)
+                .containsExactlyInAnyOrder("PremiumService", "NormalService");
+        assertThat(matches).allSatisfy(m ->
+                assertThat(m.getRelatedCandidateName()).isEqualTo("Service"));
+    }
+
+    @Test
+    public void tdr45_doesNotFireWithoutModal() {
+        Sentence sentence = new Sentence();
+        addToken(0, "service", PartOfSpeechType.NN);
+        addToken(1, "premium", PartOfSpeechType.JJ);
+        addToken(2, "service", PartOfSpeechType.NN);
+        addToken(3, "or", PartOfSpeechType.CC);
+        addToken(4, "normal", PartOfSpeechType.JJ);
+        addToken(5, "service", PartOfSpeechType.NN);
+
+        // nsubj + conj:or but NO modal/copula — not the "may be" construction
+        tdr45.currentTd = createTypedDependency(sentence, TdType.NSUBJ, 2, 0);
+        createTypedDependency(sentence, TdType.CONJ_OR, 2, 5);
+        tdr45.previousTd = null;
+        tdr45.nextTd = null;
+
+        assertThat(tdr45.when()).as("TDR45 should NOT fire without the 'may be' modal").isFalse();
+    }
+
+    @Test
+    public void tdr45_doesNotFireWithoutAlternative() {
+        Sentence sentence = new Sentence();
+        addToken(0, "service", PartOfSpeechType.NN);
+        addToken(1, "may", PartOfSpeechType.MD);
+        addToken(2, "be", PartOfSpeechType.VB);
+        addToken(3, "premium", PartOfSpeechType.JJ);
+        addToken(4, "service", PartOfSpeechType.NN);
+
+        // nsubj + modal, but no conj:or alternative
+        tdr45.currentTd = createTypedDependency(sentence, TdType.NSUBJ, 4, 0);
+        createTypedDependency(sentence, TdType.AUX, 4, 1);
+        tdr45.previousTd = null;
+        tdr45.nextTd = null;
+
+        assertThat(tdr45.when()).as("TDR45 should NOT fire without a conj:or alternative").isFalse();
     }
 
     // Holds part-of-speech for each token index, aligned with the sentence's token list

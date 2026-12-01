@@ -211,6 +211,14 @@ public class CandidateFactory {
             partner.setCandidateName(relatedCandidateName);
             final String assocName = candidateName + "_" + relatedCandidateName;
             return collaboratorCandidates.findOrCreate(assocName, head, partner, domainModel, AssociationType.SYNONYM);
+        } else if ("DependencyCdd".equals(candidateType)) {
+            // Directed "uses-a" (produced by TDR42/TDR43 — the nmod:from and transfer-verb patterns).
+            // candidateName = source, relatedCandidateName = depended-upon target.
+            return createAssociation(match, domainModel, AssociationType.DEPENDENCY);
+        } else if ("AggregationCdd".equals(candidateType)) {
+            // "has-a" with an independent part (produced by TDR44 — the nmod:on pattern).
+            // candidateName = whole, relatedCandidateName = part.
+            return createAssociation(match, domainModel, AssociationType.AGGREGATION);
         } else if ("ResponsibilityCdd".equals(candidateType)) {
             // FIX-3d (UML_GAP_FIX_PLAN.md §13.8): the operation belongs to the sentence's ACTOR, not to
             // its object.  "the customer selects products" is Customer.select(products) — the owner is
@@ -250,6 +258,31 @@ public class CandidateFactory {
         }
         // Unknown candidate types are ignored.
         return null;
+    }
+
+    /**
+     * Creates (or re-uses) a {@link CollaboratorCdd} between the two classes the match names, with
+     * the given {@link AssociationType} — the shape shared by the {@code DependencyCdd} and
+     * {@code AggregationCdd} candidate types (the same one the inline {@code GeneralizationCdd} /
+     * {@code SynonymCdd} branches build).  Returns {@code null} when the match names no related
+     * class, or either end is a blocked use-case noun.
+     */
+    private CollaboratorCdd createAssociation(
+            final RuleMatch match, final DomainModel domainModel, final AssociationType type) {
+        final String candidateName = match.getCandidateName();
+        final String relatedCandidateName = match.getRelatedCandidateName();
+        if (relatedCandidateName == null) {
+            return null;
+        }
+        if (isBlockedUseCaseNoun(candidateName) || isBlockedUseCaseNoun(relatedCandidateName)) {
+            return null;
+        }
+        final ClassCdd source = classCandidates.findOrCreate(candidateName, domainModel);
+        source.setCandidateName(candidateName);
+        final ClassCdd target = classCandidates.findOrCreate(relatedCandidateName, domainModel);
+        target.setCandidateName(relatedCandidateName);
+        final String assocName = candidateName + "_" + relatedCandidateName;
+        return collaboratorCandidates.findOrCreate(assocName, source, target, domainModel, type);
     }
 
     /** The operation's actor noun, as the sentence states it — the FIX-3d owner evidence. */

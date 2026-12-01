@@ -67,6 +67,11 @@ public final class DependencyTypePredicates {
         return td.getType().equals(TdType.OBL_TO);
     }
 
+    public static boolean nmodOn(final TypedDependency td) {
+        // on: surface / containment ("notifications on device")
+        return td.getType().equals(TdType.NMOD_ON) || td.getType().equals(TdType.OBL_ON);
+    }
+
     public static boolean nmodFor(final TypedDependency td) {
         return td.getType().equals(TdType.NMOD_FOR) || td.getType().equals(TdType.OBL_FOR);
     }
@@ -146,5 +151,10 @@ public final class DependencyTypePredicates {
 
     public static boolean cop(final TypedDependency td) {
         return td.getType().equals(TdType.COP);
+    }
+
+    public static boolean aux(final TypedDependency td) {
+        // auxiliary verb (modals "may"/"might"/…, and "have"/"be" in periphrastic forms)
+        return td.getType().equals(TdType.AUX);
     }
 }

@@ -33,7 +33,7 @@ whether exposing them **via MCP** is a sensible design.
 | Hexagonal rule: **ports in `domox-domain`, adapters in `domox-adapter`** | `RdfPort` + `JenaRdfAdapter`; `.clinerules/hexagonal-architecture.md` |
 | Advisory-vs-decision discipline is established | `ReviewAdvisor` returns `UNCERTAIN` on no-match; `suggestReview` is "advice, not a decision" |
 
-> 💡 **Key insight:** DoMoX is *already* a pattern engine — TDR1–TDR41 are literally
+> 💡 **Key insight:** DoMoX is *already* a pattern engine — TDR1–TDR45 are literally
 > "NL dependency pattern → model element", `AssociationType` encodes 7 UML relationship patterns,
 > and `ClassType` encodes Coad archetypes. The gap is **no *external, queryable* pattern repository**,
 > and **no capability to *suggest missing model elements*** (only to review ones already extracted).

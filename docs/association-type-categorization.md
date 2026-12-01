@@ -14,7 +14,7 @@ The `AssociationType` enum (`domox.dom.crc.AssociationType`) defines seven relat
 | `IMPLEMENTATION` | `` | Realization | — |
 | `SYNONYM` | `==` | Semantic equivalence (TDR41) | — |
 
-Currently `ASSOCIATION` (default), `GENERALIZATION` (`GeneralizationCdd` → subtype) and, since TDR41, `SYNONYM` (`SynonymCdd` → semantic-equivalence link) are actively assigned by rules. The remaining types are declared but rarely assigned, losing semantic nuance that the natural-language patterns already contain.
+Currently `ASSOCIATION` (default), `GENERALIZATION` (`GeneralizationCdd` → subtype), since TDR41 `SYNONYM` (`SynonymCdd` → semantic-equivalence link), and — since TODO-28 — `DEPENDENCY` (`DependencyCdd`, TDR42/TDR43) and `AGGREGATION` (`AggregationCdd`, TDR44) are actively assigned by rules. The remaining types (`COMPOSITION`, `IMPLEMENTATION`) are declared but not yet assigned, losing semantic nuance that the natural-language patterns already contain.
 
 ---
 
@@ -73,8 +73,15 @@ One class uses or depends on another, indicated by directional prepositions such
 | TDR18 | `nsubj(VB,E1) + dobj(VB,E2) + nmod:to(VB,E3)` | *System sends Report to User* | `ASSOCIATION` → **`DEPENDENCY`** |
 | TDR19 | `nsubjpass(VBN,E1) + nmod:to(VBN,E2)` | *Report is sent to User* | `ASSOCIATION` → **`DEPENDENCY`** |
 | TDR20 | `nsubj(VB,E1) + nsubjpass(VBN,E2) + nmod:to(VBN,E3)` | *System sends Report to User* → bidirectional chain | `ASSOCIATION` → **`DEPENDENCY`** |
-| *(future)* | `nmod:from(VB, E2)` | *Customer receives Order from System* | — | `DEPENDENCY` |
-| *(future)* | `dobj + nmod:to` with "send", "forward", "route" | — | — | `DEPENDENCY` |
+| **TDR42** | `nsubj(VB,E1) + nmod:from(VB,E2)` | *Customer receives Order from System* | **`DEPENDENCY`** ✅ | `DEPENDENCY` |
+| **TDR43** | `dobj(VB,E1) + nmod:to(VB,E2)` where VB ∈ {send, forward, route} | *System sends Report to User* | **`DEPENDENCY`** ✅ | `DEPENDENCY` |
+
+The two `*(future)*` rows are implemented (TODO-28) as **TDR42** and **TDR43**, which record a
+`DependencyCdd` candidate type; `CandidateFactory` maps it to `AssociationType.DEPENDENCY`.  TDR43
+restricts the `dobj + nmod:to` flow to verbs whose meaning *is* a directed transfer; where a sentence
+also carries a subject, TDR18 fires on the same pair and the association keeps whichever type reaches
+`CollaboratorCandidates#findOrCreate` first (a known overlap — the Phase-1 retrofit of TDR18–TDR20 to
+`DEPENDENCY` would remove it).
 
 **Rationale:** The preposition *to* (and *from*) introduces a directional flow. The entity in the `nmod:to` role is a target/destination, and the entity in `nsubj` is a source — a dependency relationship (dotted arrow `.>` in PlantUML).
 
@@ -88,8 +95,13 @@ Containment where the part can exist independently of the whole. Indicated by *i
 |------|-----------|---------|-----------|-----------|
 | TDR21 | `nsubj(VB, E1) + nmod:in(VB, E2)` | *Item is stored in Warehouse* | `ASSOCIATION` → **`AGGREGATION`** |
 | TDR7 | `nmod:in(E1, E2)` (noun-in-noun) | *items in order* | candidate → `ASSOCIATION` | `AGGREGATION` |
-| *(future)* | `nmod:on(E1, E2)` | *notifications on device* | — | `AGGREGATION`|
-|*(futue)* |"E1 consists of E2" | — | — | `AGGREGATION` |
+| **TDR44** | `nmod:on(E1, E2)` | *notifications on device* | **`AGGREGATION`** ✅ | `AGGREGATION` |
+| *(future)* | "E1 consists of E2" (a **COMPOSITION** heuristic — *not* one of TODO-28's three patterns) | *Order consists of OrderLines* | — | `COMPOSITION` |
+
+**TDR44** implements the `nmod:on` surface pattern (TODO-28): it records an `AggregationCdd` candidate
+type, which `CandidateFactory` maps to `AssociationType.AGGREGATION` (UML empty diamond).  The
+`"E1 consists of E2"` row is a separate, still-unimplemented composition heuristic — out of TODO-28's
+scope (which named exactly `nmod:from`, the transfer-verb `dobj + nmod:to`, and `nmod:on`).
 
 **Rationale:** `nmod:in` (and prepositional containtment generally) maps to aggregation — the contained entity has an independent lifecycle but belongs structurally to the container. UML aggregation uses an empty diamond `*->`.
 
@@ -139,11 +151,17 @@ This requires extending `CandidateFactory.createCandidateFromMatch()` to accept 
 
 ### Phase 2 — New rules
 
-| Candidate rule | Pattern | AssociationType |
-|---------------|---------|-----------------|
-| TDR(n) | `nmod:from(VB, E2)` | `DEPENDENCY` |
-| TDR(n+1) | "E1 consists of E2" | `COMPOSITION` |
-| TDR(n+2) | "E1 implements E2" | `IMPLEMENTATION` |
+| Rule | Pattern | Candidate type | AssociationType | Status |
+|------|---------|----------------|-----------------|--------|
+| **TDR42** | `nsubj(VB,E1) + nmod:from(VB,E2)` | `DependencyCdd` | `DEPENDENCY` | ✅ implemented (TODO-28) |
+| **TDR43** | `dobj(VB,E1) + nmod:to(VB,E2)`, VB ∈ {send, forward, route} | `DependencyCdd` | `DEPENDENCY` | ✅ implemented (TODO-28) |
+| **TDR44** | `nmod:on(E1, E2)` | `AggregationCdd` | `AGGREGATION` | ✅ implemented (TODO-28) |
+| TDR(n) | "E1 consists of E2" | `CompositionCdd` | `COMPOSITION` | *(future)* |
+| TDR(n+1) | "E1 implements E2" | — | `IMPLEMENTATION` | *(future)* |
+
+A new candidate type is how a rule chooses a non-default `AssociationType`: `CandidateFactory` maps
+`DependencyCdd` → `DEPENDENCY` and `AggregationCdd` → `AGGREGATION`, exactly as it already mapped
+`GeneralizationCdd` and `SynonymCdd`.
 
 ### Phase 3 — U manual override
 

@@ -395,6 +395,50 @@ class CandidateFactoryTest {
                 "Store_Shop", store, shop, null, AssociationType.SYNONYM);
     }
 
+    @Test
+    void createCandidatesFrom_createsDependencyAssociation() {
+        // given — TDR42/TDR43: candidateName = source, relatedCandidateName = depended-upon target
+        final RuleMatch depMatch = match("DependencyCdd", "Report", "ClassCdd", "User");
+
+        final ClassCdd report = new ClassCdd();
+        final ClassCdd user = new ClassCdd();
+        final CollaboratorCdd assoc = new CollaboratorCdd();
+        when(mockClassCandidates.findOrCreate("Report", null)).thenReturn(report);
+        when(mockClassCandidates.findOrCreate("User", null)).thenReturn(user);
+        when(mockCollaboratorCandidates.findOrCreate(
+                "Report_User", report, user, null, AssociationType.DEPENDENCY)).thenReturn(assoc);
+
+        // when
+        final List<Candidate> result = classUnderTest.createCandidatesFrom(Collections.singletonList(depMatch));
+
+        // then
+        assertThat(result).containsExactly(assoc);
+        verify(mockCollaboratorCandidates).findOrCreate(
+                "Report_User", report, user, null, AssociationType.DEPENDENCY);
+    }
+
+    @Test
+    void createCandidatesFrom_createsAggregationAssociation() {
+        // given — TDR44: candidateName = whole, relatedCandidateName = part
+        final RuleMatch aggMatch = match("AggregationCdd", "Notification", "ClassCdd", "Device");
+
+        final ClassCdd notification = new ClassCdd();
+        final ClassCdd device = new ClassCdd();
+        final CollaboratorCdd assoc = new CollaboratorCdd();
+        when(mockClassCandidates.findOrCreate("Notification", null)).thenReturn(notification);
+        when(mockClassCandidates.findOrCreate("Device", null)).thenReturn(device);
+        when(mockCollaboratorCandidates.findOrCreate(
+                "Notification_Device", notification, device, null, AssociationType.AGGREGATION)).thenReturn(assoc);
+
+        // when
+        final List<Candidate> result = classUnderTest.createCandidatesFrom(Collections.singletonList(aggMatch));
+
+        // then
+        assertThat(result).containsExactly(assoc);
+        verify(mockCollaboratorCandidates).findOrCreate(
+                "Notification_Device", notification, device, null, AssociationType.AGGREGATION);
+    }
+
     // ============ de-duplication, empty and unknown input ============
 
     @Test

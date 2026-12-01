@@ -975,6 +975,100 @@ Cardinality:
 
 ---
 
+## GROUP 8: DEPENDENCY / AGGREGATION EXTRACTION (TDR42-TDR44, TODO-28)
+
+These three rules implement the `(future)` patterns in `docs/association-type-categorization.md`.
+Unlike the plain association rules (TDR14–TDR23), each records a specific candidate type so that
+`CandidateFactory` gives the `CollaboratorCdd` a non-default `AssociationType`.
+
+### TDR42: Directional "from" Dependency
+
+**Input**: *"Customer receives Order from System."*
+
+**Dependencies**:
+```
+nsubj(receive, Customer)     ← currentTd
+nmod:from(receive, System)   ← the directional source
+```
+
+**Output**:
+```
+DependencyCdd: Customer .> System   (AssociationType.DEPENDENCY)
+```
+
+**Negative case**: *"Customer receives Order"* — no `nmod:from` → rule does not fire.
+
+---
+
+### TDR43: Transfer-Verb "to" Dependency
+
+**Input**: *"System sends Report to User."*
+
+**Dependencies**:
+```
+dobj(send, Report)           ← currentTd (verb ∈ {send, forward, route})
+nmod:to(send, User)          ← the transfer target
+```
+
+**Output**:
+```
+DependencyCdd: Report .> User   (AssociationType.DEPENDENCY)
+```
+
+**Negative case**: *"System places Order to Warehouse"* — `place` is not a transfer verb → the rule
+does not fire (TDR18 still records the plain association).
+
+---
+
+### TDR44: "on" Surface Aggregation
+
+**Input**: *"notifications on device"*
+
+**Dependencies**:
+```
+nmod:on(notification, device)   ← currentTd, both nouns
+```
+
+**Output**:
+```
+AggregationCdd: Notification *-> Device   (AssociationType.AGGREGATION)
+```
+
+**Negative case**: *"item in warehouse"* — `nmod:in`, not `nmod:on` → this rule does not fire
+(TDR21 handles the `in` case).
+
+---
+
+## GROUP 6 (cont.): "MAY BE" GENERALIZATION (TDR45, TODO-29)
+
+### TDR45: "may be" / conj:or Generalization
+
+**Input**: *"Service may be premium service or normal service."*
+
+**Dependencies**:
+```
+nsubj(service[4], service[0])   ← currentTd; subject = the parent
+aux(service[4], may)            ← the "may be" modal
+cop(service[4], be)
+amod(service[4], premium)
+conj:or(service[4], service[7]) ← the alternative
+amod(service[7], normal)
+```
+
+**Output**:
+```
+GeneralizationCdd: PremiumService --|> Service
+GeneralizationCdd: NormalService  --|> Service
+```
+
+Each child is named from its `amod` modifiers + noun (`premium` + `service` → `PremiumService`).
+A child that reduces to the parent's own name is skipped.
+
+**Negative cases**: no modal ("Service is premium service or normal service") or no `conj:or`
+alternative → the rule does not fire.
+
+---
+
 ## Usage Notes
 
 1. **Rule Ordering**: Rules execute in sequence 1-37; earlier rules (entity extraction) should fire before later rules (relationship extraction)
