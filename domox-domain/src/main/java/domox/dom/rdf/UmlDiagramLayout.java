@@ -107,6 +107,14 @@ public final class UmlDiagramLayout {
     /** The name compartment's height: the client separates it 20 units down, as it always has. */
     private static final double NAME_H = 20;
 
+    /**
+     * The extra height a box's <b>DDD stereotype</b> row adds to the name compartment — the
+     * {@code <<Entity>>} line the client draws above the class name (see {@link Node#dddArchetype()}).
+     * A box with no stereotype keeps the plain {@link #NAME_H}, so a picture of classes the model never
+     * classified is exactly the picture it always was.
+     */
+    private static final double STEREOTYPE_H = 12;
+
     /** Between a compartment's separator and its first member line, and before each later compartment. */
     private static final double COMPARTMENT_PAD = 8;
 
@@ -128,9 +136,17 @@ public final class UmlDiagramLayout {
      *
      * <p>{@code attributes} / {@code methods} are the export's own rendering of the approved members
      * ({@code name: type}, {@code name(params): ret}), one line each, and may be empty.  {@code archetype}
-     * is the archetype's display name and {@code color} its CSS colour, or both {@code null} for a box
+     * is the Coad archetype's display name and {@code color} its CSS colour, or both {@code null} for a box
      * with no archetype (the sub-domain overview, which is a picture of the model's shape rather than of
      * its classes).</p>
+     *
+     * <p><b>{@code dddArchetype} — the stereotype above the name.</b>  The DDD identity the class was
+     * classified as ({@code Entity}, {@code Value Object}, {@code Service}) is drawn as a
+     * {@code <<stereotype>>} line above the class name, so the reader can tell an entity from a value
+     * object at a glance — a distinction the Coad colouring does not carry.  It is {@code null} on a box
+     * with no classification (a package, or the reconstruction of an export's own geometry), and the client
+     * then draws no such line; a box that carries one is {@link #STEREOTYPE_H} taller, which
+     * {@link #heightOf} accounts for.</p>
      *
      * <p><b>A package reuses {@code attributes}.</b>  On the overview each node is a sub-domain, drawn as a
      * package symbol, and its {@code attributes} are the classes of that sub-domain that relate to a class
@@ -152,7 +168,7 @@ public final class UmlDiagramLayout {
      */
     public record Node(String id, String name, String group,
                        List<String> attributes, List<String> methods,
-                       String archetype, String color,
+                       String archetype, String color, String dddArchetype,
                        Long candidateId, String objectType,
                        List<Content> contents) {
 
@@ -186,14 +202,14 @@ public final class UmlDiagramLayout {
 
         /** A box with no members, no archetype, no row behind it and no contents — a class drawn empty. */
         public Node(final String id, final String name, final String group) {
-            this(id, name, group, List.of(), List.of(), null, null, null, null, List.of());
+            this(id, name, group, List.of(), List.of(), null, null, null, null, null, List.of());
         }
 
         /** The same, for a box that draws members but stands for no row — a caller with only a picture. */
         public Node(final String id, final String name, final String group,
                     final List<String> attributes, final List<String> methods,
                     final String archetype, final String color) {
-            this(id, name, group, attributes, methods, archetype, color, null, null, List.of());
+            this(id, name, group, attributes, methods, archetype, color, null, null, null, List.of());
         }
 
         /** The same, for a box that stands for a row but lists no contents — a class box. */
@@ -201,8 +217,20 @@ public final class UmlDiagramLayout {
                     final List<String> attributes, final List<String> methods,
                     final String archetype, final String color,
                     final Long candidateId, final String objectType) {
-            this(id, name, group, attributes, methods, archetype, color, candidateId, objectType,
+            this(id, name, group, attributes, methods, archetype, color, null, candidateId, objectType,
                     List.of());
+        }
+
+        /**
+         * A <b>class box</b> of an assembled diagram: its members, its Coad archetype and colour, the DDD
+         * stereotype drawn above its name, and the row it stands for.
+         */
+        public Node(final String id, final String name, final String group,
+                    final List<String> attributes, final List<String> methods,
+                    final String archetype, final String color, final String dddArchetype,
+                    final Long candidateId, final String objectType) {
+            this(id, name, group, attributes, methods, archetype, color, dddArchetype, candidateId,
+                    objectType, List.of());
         }
     }
 
@@ -620,15 +648,27 @@ public final class UmlDiagramLayout {
      * How tall a box must be to hold its three compartments: the name, the attributes and the methods.
      *
      * <p>The name compartment is a fixed {@link #NAME_H}, because that is where the client draws its first
-     * separator.  A member compartment costs {@link #COMPARTMENT_PAD} plus {@link #MEMBER_LINE_H} per line
-     * <b>whether or not it holds anything</b>: the client draws all three compartments and both separators
-     * on every box — the classic UML class box, and what the PDF draws — so an empty compartment still
-     * takes its padding.  A class with no members at all keeps the plain {@link #BOX_H} the picture has
+     * separator — plus {@link #STEREOTYPE_H} when the box draws a DDD stereotype above its name (see
+     * {@link #nameHeight}).  A member compartment costs {@link #COMPARTMENT_PAD} plus {@link #MEMBER_LINE_H}
+     * per line <b>whether or not it holds anything</b>: the client draws all three compartments and both
+     * separators on every box — the classic UML class box, and what the PDF draws — so an empty compartment
+     * still takes its padding.  A class with no members at all keeps the plain {@link #BOX_H} the picture has
      * always drawn, because the minimum is more than three empty compartments need.  Both figures are the
      * client's, and {@code scripts/verify-uml-render.sh} is what keeps them honest.</p>
      */
     private static double heightOf(final Node node) {
-        return Math.max(BOX_H, NAME_H + compartmentHeight(node.attributes()) + compartmentHeight(node.methods()));
+        return Math.max(BOX_H, nameHeight(node)
+                + compartmentHeight(node.attributes()) + compartmentHeight(node.methods()));
+    }
+
+    /**
+     * The name compartment's height: the fixed {@link #NAME_H}, plus {@link #STEREOTYPE_H} when the box
+     * draws a DDD stereotype above its name (see {@link Node#dddArchetype()}).  The client applies the same
+     * rule ({@code umlNameHeight} in d3-integration.mjs), so the two cannot disagree about where the first
+     * separator goes.
+     */
+    private static double nameHeight(final Node node) {
+        return NAME_H + (node.dddArchetype() == null ? 0 : STEREOTYPE_H);
     }
 
     /** A member compartment's height — its padding plus one line per member — see {@link #heightOf}. */
@@ -716,9 +756,10 @@ public final class UmlDiagramLayout {
     }
 
     /**
-     * The members, the contents, the archetype and the row behind each box, keyed by id — the first node
-     * given for an id wins, as in {@link #nameOf}.  A box the caller did not describe (or an id with no
-     * node) reads as {@link DiagramJsonWriter.NodeDetail#NONE}, so the writer never has to null-check.
+     * The members, the contents, the archetypes (Coad and DDD) and the row behind each box, keyed by id —
+     * the first node given for an id wins, as in {@link #nameOf}.  A box the caller did not describe (or an
+     * id with no node) reads as {@link DiagramJsonWriter.NodeDetail#NONE}, so the writer never has to
+     * null-check.
      */
     private static Function<String, DiagramJsonWriter.NodeDetail> detailOf(final List<Node> nodes) {
         final Map<String, DiagramJsonWriter.NodeDetail> details = new LinkedHashMap<>();
@@ -726,7 +767,7 @@ public final class UmlDiagramLayout {
             if (node != null && node.id() != null) {
                 details.putIfAbsent(node.id(), new DiagramJsonWriter.NodeDetail(
                         node.attributes(), node.methods(),
-                        node.archetype(), node.color(), false,
+                        node.archetype(), node.color(), node.dddArchetype(), false,
                         node.objectType(), node.candidateId(),
                         contentsOf(node)));
             }

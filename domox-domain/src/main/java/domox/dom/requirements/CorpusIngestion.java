@@ -5,6 +5,7 @@ import domox.dom.UcResources;
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
@@ -177,12 +178,17 @@ public class CorpusIngestion {
                 ruleMatches.listAllForDocument(document), domainModel);
         log.info("Created {} candidates from rule matches for '{}'", candidates.size(), document.getTitle());
 
-        // Phase 2b: Archetype classification (Coad et al. 1999)
+        // Phase 2b: Archetype classification (Coad et al. 1999) + the DDD identity
+        // distinction held alongside it.  The DDD suggestion reads the Coad archetype,
+        // so it must run after setClassType.
         for (Candidate candidate : candidates) {
             if (candidate instanceof ClassCdd classCdd) {
                 ClassType suggested = archetypeClassifier.suggestArchetype(classCdd);
                 classCdd.setClassType(suggested);
-                log.debug("Archetype classifier: {} → {}", classCdd.getCandidateName(), suggested);
+                DddArchetype suggestedDdd = archetypeClassifier.suggestDddArchetype(classCdd);
+                classCdd.setDddArchetype(suggestedDdd);
+                log.debug("Archetype classifier: {} → Coad {}, DDD {}",
+                        classCdd.getCandidateName(), suggested, suggestedDdd);
             }
         }
 

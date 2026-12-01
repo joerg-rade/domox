@@ -100,6 +100,9 @@ WicketStuff.D3.init({ canvasId: 'd3CanvasFixture', graphData: JSON.stringify(PAY
 // notations the model records beyond a plain line — a dependency (dashed), an aggregation (a hollow
 // diamond at the *source*, which is the whole) and a composition (the same diamond filled).  They used to
 // be drawn as three more identical grey lines, so what is asserted is that the client now tells them apart.
+// Box `c` is also the one the payload *classified*: its `dddArchetype` is drawn as a `<<Value Object>>`
+// line above the name, and the box is taller (72, not 60) because the server added the stereotype row —
+// `a` and `b` carry no such key and must draw no such line.
 var FORCE_PAYLOAD = {
   "layout": "uml", "force": true, "title": "Fixture", "canvas": {"width": 600, "height": 400},
   "nodes": [
@@ -108,9 +111,9 @@ var FORCE_PAYLOAD = {
      "objectType": "domox.ClassCdd", "candidateId": 42},
     {"id": "b", "name": "Beta", "kind": "Class", "x": 40, "y": 260, "w": 160, "h": 48,
      "attributes": [], "methods": ["approve()"]},
-    {"id": "c", "name": "ServiceProviderOnNegotiation", "kind": "Class", "x": 300, "y": 40, "w": 159, "h": 60,
+    {"id": "c", "name": "ServiceProviderOnNegotiation", "kind": "Class", "x": 300, "y": 40, "w": 159, "h": 72,
      "attributes": ["ServiceProviderNegotiationStrategy: String"], "methods": ["findAll(): List"],
-     "archetype": "Party", "color": "#ffe0b2"}
+     "archetype": "Party", "color": "#ffe0b2", "dddArchetype": "Value Object"}
   ],
   "links": [
     {"source": "a", "target": "b", "kind": "generalization", "label": "", "arrow": true},

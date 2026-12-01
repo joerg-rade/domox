@@ -28,7 +28,7 @@ import domox.dom.rdf.geometry.Pt;
  * <pre>
  *   { "layout":"uml", "force":true, "title":"…", "canvas":{"width":…,"height":…},
  *     "nodes":[{"id","name","kind","x","y","w","h","attributes":[…],"methods":[…],
- *               "archetype","color","superclass","objectType","candidateId","contents":[…]}],
+ *               "archetype","color","dddArchetype","superclass","objectType","candidateId","contents":[…]}],
  *     "links":[{"source","target","kind","label","arrow"}],
  *     "legend":[{"kind","color","label","description"}] }
  * </pre>
@@ -72,11 +72,17 @@ final class DiagramJsonWriter {
 
     /**
      * What the force flavour emits for one box beyond its name: its members, the archetype that colours
-     * it, whether anything inherits from it, the domain row the box stands for and — for a package — the
-     * rows its contents stand for.
+     * it, the DDD stereotype drawn above its name, whether anything inherits from it, the domain row the
+     * box stands for and — for a package — the rows its contents stand for.
      *
      * <p>Empty on the static flavour, which draws none of it — the reconstruction is a picture of where
      * the model's author put things, not of what the classes contain.</p>
+     *
+     * <p>{@code dddArchetype} is the class's DDD identity ({@code Entity}, {@code Value Object},
+     * {@code Service}), which the client draws as a {@code <<stereotype>>} line above the name.  It is
+     * independent of {@code archetype}/{@code color} — the Coad colouring — and is written only when the
+     * caller stated it, so a box with no classification (a package, an export's own geometry) carries no
+     * such key and the client draws no line.</p>
      *
      * <p>{@code superclass} is set on a box the is-a arrows point at, so the client can draw its name in
      * italics — the UML convention for an abstract class, and the one thing that tells a reader which
@@ -92,17 +98,17 @@ final class DiagramJsonWriter {
      * ({@link ContentLine}) — see {@code UmlDiagramLayout.Node.Content}.</p>
      */
     record NodeDetail(List<String> attributes, List<String> methods, String archetype, String color,
-                      boolean superclass, String objectType, Long candidateId,
+                      String dddArchetype, boolean superclass, String objectType, Long candidateId,
                       List<ContentLine> contents) {
 
         /** A box with no members, no archetype, nothing inheriting from it and no row behind it. */
-        static final NodeDetail NONE = new NodeDetail(List.of(), List.of(), null, null, false, null, null,
-                List.of());
+        static final NodeDetail NONE = new NodeDetail(List.of(), List.of(), null, null, null, false, null,
+                null, List.of());
 
         /** The same detail, marked as a box the is-a arrows point at. */
         NodeDetail asSuperclass() {
-            return new NodeDetail(attributes, methods, archetype, color, true, objectType, candidateId,
-                    contents);
+            return new NodeDetail(attributes, methods, archetype, color, dddArchetype, true, objectType,
+                    candidateId, contents);
         }
     }
 
@@ -309,6 +315,12 @@ final class DiagramJsonWriter {
         }
         if (detail.color() != null) {
             json.append(",\"color\":\"").append(escape(detail.color())).append('"');
+        }
+        // The DDD identity the class was classified as — the client draws it as a `<<stereotype>>` line
+        // above the name.  Written only when the caller stated one, so a box with no classification (a
+        // package, an export's own geometry) carries no such key and the client draws no line.
+        if (detail.dddArchetype() != null) {
+            json.append(",\"dddArchetype\":\"").append(escape(detail.dddArchetype())).append('"');
         }
         if (detail.superclass()) {
             json.append(",\"superclass\":true");

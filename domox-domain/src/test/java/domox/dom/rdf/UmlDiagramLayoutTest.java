@@ -165,6 +165,28 @@ class UmlDiagramLayoutTest {
         assertThat(nodeValue(json, "c", "methods")).isEqualTo("[\"approve()\"]");
     }
 
+    /**
+     * A box the caller classified with a DDD archetype carries it as its own key, and is <b>taller</b> by
+     * the {@code <<stereotype>>} row the client draws above the name — while a box with no classification
+     * keeps the plain name compartment, so a picture of unclassified classes is unchanged.
+     */
+    @Test
+    void carriesADddArchetypeAndGrowsTheBoxToHoldItsStereotypeRow() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "g"),
+                        new UmlDiagramLayout.Node("b", "Beta", "g", List.of(), List.of(),
+                                "Party", "#ffe0b2", "Value Object", null, null)),
+                List.of());
+
+        assertThat(nodeValue(json, "b", "dddArchetype")).isEqualTo("\"Value Object\"");
+        assertThat(nodeBody(json, "a")).as("a box with no classification carries no stereotype")
+                .doesNotContain("dddArchetype");
+        assertThat(nodeValue(json, "a", "h")).as("no members and no stereotype: the 40-unit minimum")
+                .isEqualTo("40");
+        assertThat(nodeValue(json, "b", "h")).as("the stereotype row is counted in the box height")
+                .isEqualTo("48");
+    }
+
     /** A class name too wide for the fixed box widens it — to the right when there is room. */
     @Test
     void widensABoxToFitItsLabel() {
@@ -558,7 +580,7 @@ class UmlDiagramLayoutTest {
     void tiesEachPackageContentLineToTheRowItStandsFor() {
         final String json = UmlDiagramLayout.render("Sub-domain overview",
                 List.of(new UmlDiagramLayout.Node("a", "Inventory", "g",
-                                List.of("Order", "OrderLine"), List.of(), null, null, null, null,
+                                List.of("Order", "OrderLine"), List.of(), null, null, null, null, null,
                                 List.of(new UmlDiagramLayout.Node.Content("Order", "domox.ClassCdd", 7L),
                                         new UmlDiagramLayout.Node.Content("OrderLine", null, null))),
                         new UmlDiagramLayout.Node("b", "Billing", "g")),

@@ -4,6 +4,7 @@ import domox.dom.crc.model.AttributeCdd;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.CollaboratorCdd;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.ResponsibilityCdd;
 import domox.dom.nlp.TdType;
 import domox.dom.nlp.TypedDependency;
@@ -206,5 +207,72 @@ class ClassArchetypeClassifierTest {
                 attribute("colour"), attribute("weight"), attribute("size")));
 
         assertThat(classifier.suggestArchetype(gadget)).isEqualTo(ClassType.PARTY_PLACE_THING);
+    }
+
+    // ---------------------------------------------------------------- DDD archetype
+
+    /**
+     * The DDD identity distinction is derived from the Coad archetype, so each case first
+     * runs {@link ClassArchetypeClassifier#suggestArchetype(ClassCdd)} and then asserts what
+     * {@link ClassArchetypeClassifier#suggestDddArchetype(ClassCdd)} makes of the result.
+     */
+
+    @Test
+    void aNullCandidateIsAnEntityInTheDddSense() {
+        assertThat(classifier.suggestDddArchetype(null)).isEqualTo(DddArchetype.ENTITY);
+    }
+
+    @Test
+    void aCoadDescriptionIsAValueObject() {
+        nlpProperties.setArchetypeDescriptionKeywords(List.of("type"));
+        final ClassCdd type = clazz("Type");
+        type.setClassType(classifier.suggestArchetype(type));
+
+        assertThat(classifier.suggestDddArchetype(type)).isEqualTo(DddArchetype.VALUE_OBJECT);
+    }
+
+    @Test
+    void aPartyPlaceThingIsAnEntity() {
+        final ClassCdd warehouse = clazz("Warehouse");
+        warehouse.setClassType(classifier.suggestArchetype(warehouse));
+
+        assertThat(classifier.suggestDddArchetype(warehouse)).isEqualTo(DddArchetype.ENTITY);
+    }
+
+    @Test
+    void aMomentIntervalIsAnEntityEvenWithNoAttributesYet() {
+        nlpProperties.setArchetypeMomentIntervalKeywords(List.of("order"));
+        final ClassCdd order = clazz("Order");
+        order.setResponsibilityList(new ArrayList<>(List.of(responsibility("ship"))));
+        order.setClassType(classifier.suggestArchetype(order));
+        assertThat(order.classType).isEqualTo(ClassType.MOMENT_INTERVAL);
+
+        // a moment-interval has a lifecycle, so it is an entity — not a stateless service
+        assertThat(classifier.suggestDddArchetype(order)).isEqualTo(DddArchetype.ENTITY);
+    }
+
+    @Test
+    void behaviourWithoutStateOrRelationshipsIsAService() {
+        final ClassCdd pricing = clazz("Pricing");
+        pricing.setResponsibilityList(new ArrayList<>(List.of(responsibility("compute"))));
+
+        assertThat(classifier.suggestDddArchetype(pricing)).isEqualTo(DddArchetype.SERVICE);
+    }
+
+    @Test
+    void aCollaboratingClassIsNotAService() {
+        final ClassCdd report = clazz("Report");
+        report.setResponsibilityList(new ArrayList<>(List.of(responsibility("print"))));
+        report.setCollaboratorList(new ArrayList<>(List.of(collaborator("owner"))));
+
+        assertThat(classifier.suggestDddArchetype(report)).isEqualTo(DddArchetype.ENTITY);
+    }
+
+    @Test
+    void aClassWithItsOwnStateIsNotAService() {
+        final ClassCdd ledger = clazz("Ledger", List.of(attribute("balance")));
+        ledger.setResponsibilityList(new ArrayList<>(List.of(responsibility("post"))));
+
+        assertThat(classifier.suggestDddArchetype(ledger)).isEqualTo(DddArchetype.ENTITY);
     }
 }

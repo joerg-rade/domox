@@ -6,6 +6,7 @@ import domox.dom.crc.model.AssociationType;
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.CollaboratorCdd;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.ResponsibilityCdd;
 import domox.dom.crc.model.Review;
@@ -409,6 +410,27 @@ class ClassDiagramTest {
         assertThat(box.objectType()).isEqualTo("domox.ClassCdd");
     }
 
+    /**
+     * A class box states the DDD identity the class was classified as — the {@code <<stereotype>>} the
+     * picture draws above the name.  It is read off the row's own {@code dddArchetype} (suggested during
+     * ingestion), so the picture and the classifier cannot disagree, and the label is the enum's own
+     * ({@code Value Object}, not {@code VALUE_OBJECT}) — the string the client wraps in guillemets.
+     */
+    @Test
+    void graph_tiesEachClassBoxToItsDddArchetype() {
+        // given — an approved class the classifier called a value object
+        final ClassCdd store = withApprovedResponsibility("Store");
+        store.dddArchetype = DddArchetype.VALUE_OBJECT;
+        final DomainModel model = new DomainModel();
+        model.classList.add(approved(store));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graph(model);
+
+        // then
+        assertThat(nodeNamed(graph, "Store").dddArchetype()).isEqualTo("Value Object");
+    }
+
     // --- the sub-domain overview's D3 graph -----------------------------------
 
     /**
@@ -586,6 +608,32 @@ class ClassDiagramTest {
             assertThat(node.candidateId()).isNull();
             assertThat(node.objectType()).isNull();
         });
+    }
+
+    /**
+     * The overview's packages are sub-domains, not classes, so they carry no DDD identity either: a
+     * sub-domain is not an entity or a value object, and a {@code <<stereotype>>} on the package would name
+     * something that is not a class at all.  Only a class box states one (see
+     * {@code graph_tiesEachClassBoxToItsDddArchetype}).
+     */
+    @Test
+    void graphOverview_leavesItsPackagesWithoutADddArchetype() {
+        // given — two sub-domains with one relation between them
+        final ClassCdd store = withApprovedResponsibility("Store",
+                subDomain("Inventory", SubDomainClassification.CORE));
+        final ClassCdd till = withApprovedResponsibility("Till",
+                subDomain("Checkout", SubDomainClassification.SUPPORTING));
+        final DomainModel model = new DomainModel();
+        approved(collaboration(model, "has", store, till));
+        model.classList.add(approved(store));
+        model.classList.add(approved(till));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graphOverview(model);
+
+        // then
+        assertThat(graph.getNodes()).isNotEmpty()
+                .allSatisfy(node -> assertThat(node.dddArchetype()).isNull());
     }
 
     /**

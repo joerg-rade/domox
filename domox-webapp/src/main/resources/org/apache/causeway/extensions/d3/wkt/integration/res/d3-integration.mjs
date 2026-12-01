@@ -42,6 +42,14 @@
     var UML_NAME_H = 20;
 
     /**
+     * The extra height a box's DDD **stereotype** row adds to the name compartment — the `<<Entity>>`
+     * line drawn above the class name (see `umlNameHeight`).  The server adds the same amount when it
+     * sizes the box (`UmlDiagramLayout#heightOf`), so nothing is clipped; a box with no stereotype keeps
+     * the plain {@link UML_NAME_H}.
+     */
+    var UML_STEREOTYPE_H = 12;
+
+    /**
      * The Causeway page of one domain row: `/wicket/object/<objectType>:<id>`.
      *
      * `objectType` is the *framework's* type — what the payload read back from `@Named` — never a name
@@ -311,6 +319,10 @@
                 // (the UML convention for an abstract class) so a reader can see which boxes a
                 // generalization below belongs to.
                 superclass: n.superclass === true,
+                // The DDD identity the class was classified as, drawn as a `<<stereotype>>` above the name
+                // (`Entity`, `Value Object`, `Service`).  Absent on a box with no classification — a
+                // package, or an export's own geometry — which then draws no such line.
+                dddArchetype: n.dddArchetype,
                 // The domain row behind the box, when the server named one: what a click on the box
                 // opens.  Carried through unchanged — a box with no row behind it keeps both absent, and
                 // the box is drawn inert.
@@ -609,9 +621,14 @@
      * what the PDF (PlantUML) draws.  The server sizes each box the same way, counting an empty
      * compartment's padding.
      *
+     * A box the payload classified draws its DDD identity as a `<<stereotype>>` line **above** the name
+     * (UML's convention) — `Entity`, `Value Object` or `Service` — which is why the name compartment is
+     * `UML_STEREOTYPE_H` taller for such a box (`umlNameHeight`); the server added the same amount, so the
+     * first separator still lands at the compartment's foot.
+     *
      * The figures are the server's: `UmlDiagramLayout` sized each box as
-     * `max(BOX_H, UML_NAME_H + attributes + methods)`, so a compartment is never clipped.  A line that is
-     * still too wide for its box is **shrunk**, never clipped and never allowed to cross into the
+     * `max(BOX_H, name + stereotype + attributes + methods)`, so a compartment is never clipped.  A line
+     * that is still too wide for its box is **shrunk**, never clipped and never allowed to cross into the
      * neighbouring box.
      *
      * With `asPackage` set the same rectangle is drawn as a UML **package** instead — see
@@ -629,9 +646,20 @@
         box.each(function (d) {
             var g = d3.select(this);
             var attributeH = umlCompartmentHeight(d.attributes);
+            var nameH = umlNameHeight(d);
+
+            // The DDD stereotype, above the name — UML's `<<...>>` convention.  Drawn only where the
+            // payload classified the box, so a box with no identity keeps the plain name compartment.
+            if (d.dddArchetype) {
+                shrinkToFit(g.append('text').attr('class', 'uml-stereotype')
+                    .attr('text-anchor', 'middle').attr('x', 0).attr('y', -d.h / 2 + 12)
+                    .attr('font-size', UML_MEMBER_FONT).attr('fill', '#5a6b7b')
+                    .text('<<' + d.dddArchetype + '>>'), d.w - 10, UML_MEMBER_FONT);
+            }
 
             shrinkToFit(g.append('text').attr('class', 'uml-name')
-                .attr('text-anchor', 'middle').attr('x', 0).attr('y', -d.h / 2 + 14)
+                .attr('text-anchor', 'middle').attr('x', 0)
+                .attr('y', -d.h / 2 + 14 + (nameH - UML_NAME_H))
                 .attr('font-size', 12).attr('font-weight', 'bold').attr('fill', '#1b3b57')
                 .attr('font-style', d.superclass ? 'italic' : null)
                 // Underlined when the box is a click-through, so the name itself says it is a link — the
@@ -641,7 +669,7 @@
                 .text(d.name), d.w - 10, 12);
 
             // Both separators are always drawn: the name / attributes / methods structure *is* the box.
-            var nameBottom = -d.h / 2 + UML_NAME_H;
+            var nameBottom = -d.h / 2 + nameH;
             separator(g, d, nameBottom);
             separator(g, d, nameBottom + attributeH);
 
@@ -781,12 +809,21 @@
     }
 
     /**
+     * A box's name compartment: {@link UML_NAME_H}, plus {@link UML_STEREOTYPE_H} when the box draws a DDD
+     * stereotype above its name.  The server applies the same rule (`UmlDiagramLayout#nameHeight`), so the
+     * first separator lands where the server sized it and no member line is pushed out of the box.
+     */
+    function umlNameHeight(d) {
+        return UML_NAME_H + (d.dddArchetype ? UML_STEREOTYPE_H : 0);
+    }
+
+    /**
      * The member lines of one compartment as `{text, y}` rows, `y` relative to the box's centre and
      * `before` the height of the compartments above it.  The 9 is the baseline within a 12-unit row: the
      * ascender sits at 2 and the descender at 11, so no glyph reaches the separator.
      */
     function umlMemberLines(d, lines, before) {
-        var top = -d.h / 2 + UML_NAME_H + before + UML_MEMBER_PAD;
+        var top = -d.h / 2 + umlNameHeight(d) + before + UML_MEMBER_PAD;
         return (lines || []).map(function (text, i) {
             return { text: text, y: top + i * UML_MEMBER_LINE_H + 9 };
         });

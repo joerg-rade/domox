@@ -64,6 +64,23 @@ public class ClassCdd
     @Programmatic
     public ClassType classType = ClassType.PARTY_PLACE_THING;
 
+    /**
+     * The DDD identity distinction this class was classified as — {@link DddArchetype#ENTITY}
+     * or {@link DddArchetype#VALUE_OBJECT} (and, for a pure behaviour,
+     * {@link DddArchetype#SERVICE}) — held <b>alongside</b> the Coad {@link #classType} rather
+     * than replacing it. Suggested by {@code ClassArchetypeClassifier#suggestDddArchetype}
+     * from the Coad archetype and the candidate's own shape, and set by {@code CorpusIngestion}
+     * right after {@link #classType}.
+     * <p>
+     * Same JAXB caveat as {@link #classType}: a public field is the property, so it must
+     * <b>not</b> also carry a Lombok {@code @Getter} (a field plus a getter of the same name is
+     * two JAXB properties and breaks every RestfulObjects list endpoint with HTTP 500).
+     * {@code @Setter} is kept because {@code CorpusIngestion} calls it.
+     */
+    @Setter
+    @Programmatic
+    public DddArchetype dddArchetype = DddArchetype.ENTITY;
+
      /**
      * The subdomain (business / functional area) this class candidate belongs to.
      * <p>

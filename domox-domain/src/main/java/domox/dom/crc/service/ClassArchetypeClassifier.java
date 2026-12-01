@@ -3,6 +3,7 @@ import domox.DomainModule;
 import domox.dom.crc.model.AttributeCdd;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.nlp.TdType;
 import domox.dom.rules.NlpProperties;
 import domox.dom.rules.RuleMatch;
@@ -101,6 +102,61 @@ public class ClassArchetypeClassifier {
             return ClassType.DESCRIPTION;
         }
         return ClassType.PARTY_PLACE_THING;
+    }
+
+    /**
+     * Suggests the DDD identity archetype — {@link DddArchetype#ENTITY},
+     * {@link DddArchetype#VALUE_OBJECT} or {@link DddArchetype#SERVICE} — for the given
+     * {@link ClassCdd}, <b>alongside</b> its Coad {@link ClassType}.
+     *
+     * <p>Derived from the Coad archetype plus the candidate's own shape, so the caller must
+     * have set {@link ClassCdd#classType} first (this reads it).  The rules, in order:</p>
+     * <ol>
+     *   <li><b>{@link DddArchetype#VALUE_OBJECT}</b> — a Coad {@link ClassType#DESCRIPTION}:
+     *       a catalog-like label/classifier with no identity of its own.  Coad's
+     *       "type-instance" description <em>is</em> DDD's value equality.</li>
+     *   <li><b>{@link DddArchetype#ENTITY}</b> — a Coad {@link ClassType#MOMENT_INTERVAL}:
+     *       remembered for legal/business reasons, it has a lifecycle, so it is an entity even
+     *       when no attributes have been extracted for it yet.</li>
+     *   <li><b>{@link DddArchetype#SERVICE}</b> — a pure behaviour (see
+     *       {@link #isStatelessService(ClassCdd)}).</li>
+     *   <li><b>{@link DddArchetype#ENTITY}</b> — everything else (Coad {@code ROLE} and
+     *       {@code PARTY_PLACE_THING}: each is a thing distinguished by identity).</li>
+     * </ol>
+     *
+     * @param candidate the entity candidate to classify
+     * @return the suggested DDD archetype (never null)
+     */
+    @Programmatic
+    public DddArchetype suggestDddArchetype(ClassCdd candidate) {
+        if (candidate == null) {
+            return DddArchetype.ENTITY;
+        }
+        if (candidate.classType == ClassType.DESCRIPTION) {
+            return DddArchetype.VALUE_OBJECT;
+        }
+        if (candidate.classType == ClassType.MOMENT_INTERVAL) {
+            return DddArchetype.ENTITY;
+        }
+        if (isStatelessService(candidate)) {
+            return DddArchetype.SERVICE;
+        }
+        return DddArchetype.ENTITY;
+    }
+
+    /**
+     * A pure behaviour — it has responsibilities but neither state of its own
+     * ({@link ClassCdd#attributeList}) nor relationships
+     * ({@link ClassCdd#collaboratorList}) — is DDD's stateless service.
+     *
+     * <p>Deliberately conservative.  The model currently extracts very few attributes, so a
+     * bare "no attributes" test would misclassify most of it; requiring the absence of
+     * collaborations as well keeps a state-less-but-related entity out of the service bucket.</p>
+     */
+    private boolean isStatelessService(final ClassCdd candidate) {
+        return !candidate.responsibilityList.isEmpty()
+                && candidate.attributeList.isEmpty()
+                && candidate.collaboratorList.isEmpty();
     }
 
     // ================================================================

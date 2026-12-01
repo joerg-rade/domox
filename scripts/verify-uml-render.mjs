@@ -160,6 +160,14 @@ const MEASURE_FORCE = `(() => {
     boxes: boxes.length,
     boxNames: boxes.map(g => { const t = g.querySelector('text.uml-name'); return t ? t.textContent : null; }),
     nameStyles: boxes.map(g => { const t = g.querySelector('text.uml-name'); return t ? getComputedStyle(t).fontStyle : null; }),
+    // The DDD stereotype, drawn above the name as <<...>> where the payload classified the box.  Its y is
+    // read back so a check can prove it sits *above* the name, not merely that it exists.
+    stereotypes: boxes.map(g => {
+      const s = g.querySelector('text.uml-stereotype');
+      return s ? { text: s.textContent, y: parseFloat(s.getAttribute('y')),
+                   font: parseFloat(getComputedStyle(s).fontSize) } : null;
+    }),
+    nameYs: boxes.map(g => { const t = g.querySelector('text.uml-name'); return t ? parseFloat(t.getAttribute('y')) : null; }),
     fills: boxes.map(g => g.querySelector('rect.uml-box').getAttribute('fill')),
     connectors: lines.length,
     routedPaths: layer.querySelectorAll('path').length,
@@ -417,6 +425,16 @@ check('the boxes carry their names',
 check('a super-class name is drawn in italics and a plain class name is not',
     JSON.stringify(f.nameStyles) === JSON.stringify(['italic', 'normal', 'normal']),
     JSON.stringify(f.nameStyles));
+// The DDD identity the payload states is drawn as a `<<stereotype>>` line above the class name (UML's
+// convention), and only where the payload stated one: `a` and `b` carry no `dddArchetype` and must draw no
+// line, while `c`'s is the model's own label wrapped in guillemets.  The line sits *above* the name — its
+// y is smaller — which is what makes it read as a stereotype rather than as a member.
+check('a box the payload classified draws its DDD archetype as a <<stereotype>> above the name',
+    f.stereotypes.length === 3
+        && f.stereotypes[0] === null && f.stereotypes[1] === null
+        && !!f.stereotypes[2] && f.stereotypes[2].text === '<<Value Object>>'
+        && f.stereotypes[2].y < f.nameYs[2],
+    JSON.stringify({ stereotypes: f.stereotypes, nameYs: f.nameYs }));
 check('one connector per link', f.connectors === 5, String(f.connectors));
 check('no connector is a routed path — a route would be stale after the first tick',
     f.routedPaths === 0, String(f.routedPaths));

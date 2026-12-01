@@ -181,6 +181,9 @@ class ClassDiagram {
                 emptyList(),
                 null,
                 null,
+                // A sub-domain is not a class, so it has no DDD identity to state — the stereotype is a
+                // class box's own (see `nodesOf`).
+                null,
                 null,
                 null,
                 contents,
@@ -422,6 +425,10 @@ class ClassDiagram {
                     it.approvedResponsibilityLines(),
                     it.classType.label,
                     it.classType.cssColor,
+                    // The DDD identity the class was classified as, drawn as a `<<stereotype>>` above the
+                    // name.  Read off the row's own `dddArchetype` (suggested during ingestion), so the
+                    // picture and the classifier cannot disagree.
+                    it.dddArchetype.label,
                     // The row this box *is*: the picture makes a class name a click-through to the
                     // class's own page.  `objectType` is read back from `@Named` (not derived from the
                     // class name), because it is what the `/wicket/object/<objectType>:<id>` URL needs.

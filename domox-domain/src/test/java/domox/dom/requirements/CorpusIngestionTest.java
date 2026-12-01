@@ -4,6 +4,7 @@ import domox.dom.UcResources;
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
@@ -161,7 +162,7 @@ class CorpusIngestionTest {
         verify(corpus).setDomainModel(created);
     }
 
-    /** Every {@link ClassCdd} candidate is classified with a Coad archetype. */
+    /** Every {@link ClassCdd} candidate is classified with a Coad archetype <em>and</em> a DDD archetype. */
     @Test
     void classCandidatesAreArchetypeClassified() {
         final DomainModel model = new DomainModel();
@@ -171,10 +172,12 @@ class CorpusIngestionTest {
         final ClassCdd clazz = new ClassCdd();
         stubPipeline(document, model, List.of(clazz));
         when(archetypeClassifier.suggestArchetype(clazz)).thenReturn(ClassType.ROLE);
+        when(archetypeClassifier.suggestDddArchetype(clazz)).thenReturn(DddArchetype.ENTITY);
 
         ingestion.loadUcDocument(UC_FILE);
 
         assertThat(clazz.classType).isEqualTo(ClassType.ROLE);
+        assertThat(clazz.dddArchetype).isEqualTo(DddArchetype.ENTITY);
     }
 
     /**
