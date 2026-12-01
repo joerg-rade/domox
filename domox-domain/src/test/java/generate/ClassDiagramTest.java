@@ -385,6 +385,50 @@ class ClassDiagramTest {
                 new UmlDiagramLayout.Edge("Report", "User", UmlDiagramLayout.DEPENDENCY, "uses"),
                 new UmlDiagramLayout.Edge("Report", "User", UmlDiagramLayout.AGGREGATION, "owns"));
     }
+    /**
+     * Classes that collaborate are laid out next to one another, not wherever their names happen to fall.
+     *
+     * <p>The layout engine fills its grid row by row <em>in the node order</em>, so the distance between
+     * two boxes in the picture is the distance between their positions in this list.  Alphabetical order
+     * ignores collaboration entirely: a class and its collaborator whose names begin with different
+     * letters landed in different columns, so the connector between them ran across every box in between
+     * — and crossed every connector that did the same.  This is the defect the connectivity ordering
+     * fixes, and the assertion is the property itself: two collaborators' positions differ by one.</p>
+     *
+     * <p>Only the order <em>inside</em> a band may change.  The sub-domain bands stay contiguous and in
+     * their own order, so the picture is still one visible block per sub-domain — asserted here too,
+     * because packing collaborators together must not be allowed to interleave two sub-domains.</p>
+     */
+    @Test
+    void graph_putsCollaboratingClassesNextToEachOtherInsideTheirBand() {
+        // given — five Inventory classes whose two collaborators are alphabetically the furthest apart
+        // (Alpha and Epsilon), plus a Checkout class so the band boundary is exercised as well
+        final ClassCdd alpha = withApprovedResponsibility("Alpha", subDomain("Inventory", SubDomainClassification.CORE));
+        final ClassCdd beta = withApprovedResponsibility("Beta", subDomain("Inventory", SubDomainClassification.CORE));
+        final ClassCdd gamma = withApprovedResponsibility("Gamma", subDomain("Inventory", SubDomainClassification.CORE));
+        final ClassCdd delta = withApprovedResponsibility("Delta", subDomain("Inventory", SubDomainClassification.CORE));
+        final ClassCdd epsilon = withApprovedResponsibility("Epsilon", subDomain("Inventory", SubDomainClassification.CORE));
+        final ClassCdd till = withApprovedResponsibility("Till", subDomain("Checkout", SubDomainClassification.SUPPORTING));
+        final DomainModel model = new DomainModel();
+        approved(collaboration(model, "has", alpha, epsilon));   // inside the band: shortenable
+        approved(collaboration(model, "has", alpha, till));      // leaves the band: not shortenable
+        for (final ClassCdd clazz : List.of(alpha, beta, gamma, delta, epsilon, till)) {
+            model.classList.add(approved(clazz));
+        }
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graph(model);
+
+        // then — alphabetical order would put Alpha first and Epsilon last, four boxes apart
+        final List<String> order = graph.getNodes().stream().map(UmlDiagramLayout.Node::id).toList();
+        assertThat(Math.abs(order.indexOf("Alpha") - order.indexOf("Epsilon")))
+                .as("Alpha and Epsilon collaborate, so nothing may sit between them: %s", order)
+                .isEqualTo(1);
+        // ...and the bands are untouched: Checkout's single class, then Inventory's five contiguous ones
+        assertThat(order.getFirst()).isEqualTo("Till");
+        assertThat(order.subList(1, order.size()))
+                .containsExactlyInAnyOrder("Alpha", "Beta", "Gamma", "Delta", "Epsilon");
+    }
 
     /**
      * A class box states the row it stands for — its id, and its <b>Causeway</b> object type — so the

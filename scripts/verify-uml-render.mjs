@@ -116,6 +116,25 @@ const MEASURE_FORCE = `(() => {
       if (ox > 0 && oy > 0) worst = Math.max(worst, Math.min(ox, oy));
     }
   }
+  // How far the simulation moved each box from the seed the payload gave it.  The seed is a *layout*,
+  // not a suggestion: the server has already placed every box (hierarchy stacked top-down, sub-domains in
+  // bands, each band packed so collaborators sit together), so the anchors are strong and the links weak
+  // and the simulation may only relax it.  A retune that lets the boxes float dissolves the seed and a
+  // whole-model diagram collapses into one cloud — which is exactly how a super-class and its sub-classes
+  // once ended up far apart with the connector crossing the boxes between them.  The seed is read from
+  // the fixture's payload (a top-level var in a classic script, so it is a page global); the DOM only
+  // holds the settled position, and the boxes are appended in node order, which boxNames pins.
+  const seedNodes = (window.FORCE_PAYLOAD || {}).nodes || [];
+  const drifts = boxes.map((g, i) => {
+    const n = seedNodes[i];
+    if (!n) return null;
+    // The payload's x/y is the box's top-left; the anchors hold the box's *centre* (seedX = n.x + w/2,
+    // with the box's own measured w/h), so the seed centre is read the same way.
+    const b = world(g);
+    const dx = Math.abs(b.cx - (n.x + b.w / 2)), dy = Math.abs(b.cy - (n.y + b.h / 2));
+    return { name: n.id, dx: dx, dy: dy };
+  });
+  const worstDrift = drifts.reduce((m, d) => d ? Math.max(m, Math.max(d.dx, d.dy)) : m, 0);
   const texts = [];
   boxes.forEach(g => {
     const r = g.querySelector('rect.uml-box');
@@ -195,6 +214,8 @@ const MEASURE_FORCE = `(() => {
     separators: layer.querySelectorAll('line.uml-separator').length,
     texts: texts,
     worstOverlap: worst,
+    worstDrift: worstDrift,
+    drifts: drifts,
     linkLabel: rel ? { x: parseFloat(rel.getAttribute('x')), y: parseFloat(rel.getAttribute('y')),
                        stroke: rel.getAttribute('stroke'), paintOrder: rel.getAttribute('paint-order') } : null,
     cursors: boxes.map(g => { const t = g.querySelector('text.uml-name');
@@ -500,6 +521,19 @@ check('a shrunk label stays readable (font >= 8px)', forceTooSmall.length === 0,
 
 check('the rectangular collision force leaves no two boxes overlapping',
     f.worstOverlap <= 0.5, `worst overlap ${f.worstOverlap.toFixed(1)} units`);
+
+// The seed is a layout, not a suggestion: the simulation may relax it, it must not dissolve it.  A
+// retune that lets the boxes float (a link stronger than the anchors, an anchor dropped, the collision
+// force loosened) collapses a whole-model diagram into one cloud — which is how a super-class and its
+// sub-classes once ended up far apart with the connector crossing every box between them.  The bound is
+// loose on purpose: it is here to catch an over-aggressive retune, not to pin a settled position.
+// Measured on this fixture (3 boxes, a 600x400 canvas): the shipped retune moves the deepest box 23.3
+// units, the previous one 9.8, and a dissolving retune — links at strength 1.0 against a 0.02 anchor —
+// 52.6, or 99.1 once the link distance is 400 as well.  So 80 leaves the intended retune ample room and
+// still fires on a retune that lets the seed go.
+check('the simulation relaxes the seed instead of dissolving it (no box drifts more than 80 units)',
+    f.worstDrift <= 80,
+    `worst drift ${f.worstDrift.toFixed(1)} units (${JSON.stringify(f.drifts)})`);
 
 check('the connector label is drawn on the settled route', !!f.linkLabel);
 check('the connector label carries a white halo, so a line behind it cannot hide the text',

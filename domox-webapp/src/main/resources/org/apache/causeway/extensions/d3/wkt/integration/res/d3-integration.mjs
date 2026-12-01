@@ -373,18 +373,44 @@
 
         // ---- settle the layout before the first paint ----------------------------
         // The seed is a *layout*, not a suggestion: the server already put every box where it belongs —
-        // a hierarchy stacked top-down in one column, sub-domains in bands — so the anchors are strong
-        // and the links are weak, and the simulation only relaxes the seed instead of dissolving it.
+        // a hierarchy stacked top-down in one column, sub-domains in bands, and each band packed so that
+        // classes which collaborate sit next to one another (`ClassDiagram#orderByConnectivity`) — so the
+        // anchors are strong and the links are weak, and the simulation only relaxes the seed instead of
+        // dissolving it.
         // (With weak anchors a whole-model diagram collapses into one cloud, which is how the boxes of a
         // super-class and its sub-classes ended up far apart with the connector crossing the boxes
         // between them.)
+        //
+        // The link is stronger than it was (0.14 against 0.08) and the anchor a little weaker (0.25
+        // against 0.3), and the link distance shorter (180 against 200).  With the seed now packing
+        // collaborators together, a link mostly has to *keep* two boxes together rather than drag them
+        // across the canvas; at 0.08 against a 0.3 anchor a link could not move a box at all, so a
+        // connector the seed could not shorten — one that leaves a sub-domain band — kept whatever
+        // length the seed gave it.  The anchors stay comfortably above the links, which is what keeps the
+        // picture a layout; `scripts/verify-uml-render.sh` pins both halves of the trade — no two boxes
+        // overlap *and* no box drifts far from the seed it was given.
+        //
+        // Measured on the whole model (206 boxes, 162 connectors, replayed offline with this exact force
+        // set — see the payload dumps `UmlLayoutIntegrityTest` / `ClassDiagramTest` write): the settled
+        // picture goes from 1597 crossings to 1125 and its mean connector from 1488 to 1214 units (median
+        // 1450 -> 1080, connectors over 1000 units 109 -> 91), and the total area two boxes still overlap
+        // falls from 13587 to 10948.  The seed alone accounts for part of that — it is worth 1955 -> 1548
+        // crossings before the simulation runs, and 1597 -> 1327 at the old force set — and this retune for
+        // the rest.  What the retune costs, it costs in overlap and in drift:
+        // The retune is not free on overlap or on drift: a stronger link pulls boxes together, so on the
+        // packed seed the touching pairs rise 9 -> 14 and their area 7439 -> 10948 (against the old
+        // seed-and-force pair's 8 pairs / 13587 units) — more pairs touch, but less deeply, the deepest
+        // overlap halving 49.3 -> 21.4 units.  It also moves the boxes further: mean drift 231 -> 388
+        // units, the cost the fixture drift check above is a smoke alarm for.  The *picture* does not move,
+        // which is what "relaxes the seed instead of dissolving it" means here: the canvas the seed
+        // occupies settles from 3957x4776 to 3967x4753, within a third of a percent.
         var simulation = d3.forceSimulation(nodes)
             .force('link', d3.forceLink(links).id(function (d) { return d.id; })
-                .distance(200).strength(0.08))
+                .distance(180).strength(0.14))
             .force('charge', d3.forceManyBody().strength(-40).distanceMax(500))
             .force('collide', forceRectCollide(18))
-            .force('x', d3.forceX(function (d) { return d.seedX; }).strength(0.3))
-            .force('y', d3.forceY(function (d) { return d.seedY; }).strength(0.3))
+            .force('x', d3.forceX(function (d) { return d.seedX; }).strength(0.25))
+            .force('y', d3.forceY(function (d) { return d.seedY; }).strength(0.25))
             .stop();
         var ticks = nodes.length > 400 ? 180 : 300;
         for (var i = 0; i < ticks; i++) {

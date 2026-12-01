@@ -130,17 +130,19 @@ class ClassDiagram {
     /** The whole model as a graph — what {@link #build} renders, which has no stored geometry of its own. */
     fun graph(dm: DomainModel): Graph {
         val included = ModelContent.includedClasses(dm)
-        return Graph(titleOf(dm, "whole model"), nodesOf(included), edgesOf(dm, included.toSet()))
+        val edges = edgesOf(dm, included.toSet())
+        return Graph(titleOf(dm, "whole model"), nodesOf(included, edges), edges)
     }
 
     /** One sub-domain as a graph — what {@link #buildForSubDomain} renders. */
     fun graphForSubDomain(dm: DomainModel, subDomainName: String?): Graph {
         val included = subDomainClasses(dm, subDomainName)
         val wanted = subDomainName?.trim() ?: ""
+        val edges = edgesOf(dm, included.toSet())
         return Graph(
             titleOf(dm, if (wanted.isEmpty()) "sub-domain (unnamed)" else "sub-domain $wanted"),
-            nodesOf(included),
-            edgesOf(dm, included.toSet()),
+            nodesOf(included, edges),
+            edges,
         )
     }
 
@@ -397,10 +399,17 @@ class ClassDiagram {
     /**
      * The boxes of a class diagram.
      *
-     * <p>Ordered by sub-domain and then by name: the layout engine starts a new band whenever a node's
-     * group changes (see {@code UmlDiagramLayout#place}), so this ordering is what turns a model's
-     * sub-domains into visible blocks — and, being a total order on the model alone, it is also what
-     * makes the picture reproducible.</p>
+     * <p>Ordered by sub-domain, and within a band packed by collaboration: the layout engine starts a new
+     * band whenever a node's group changes (see {@code UmlDiagramLayout#place}), so the sub-domain order is
+     * what turns a model's sub-domains into visible blocks — and, being a function of the model alone, it
+     * is also what makes the picture reproducible.</p>
+     *
+     * <p>Each band is then reordered by collaboration ([orderByConnectivity]): the layout engine fills its
+     * grid row by row <em>in this order</em>, so two classes that sit next to each other in the list land
+     * in neighbouring columns.  Alphabetical order ignores that — a class and its collaborator whose names
+     * begin with different letters land in different columns, and the connector between them runs across
+     * every box in between.  The bands themselves keep their order, so the picture is the same blocks as
+     * before, with their contents packed by collaboration.</p>
      *
      * <p>A class with no name is dropped rather than drawn as an unnamed box: {@link #render} skips it
      * for the same reason, and an edge could not be attached to it anyway.</p>
@@ -409,10 +418,16 @@ class ClassDiagram {
      * so the picture can make the class name a click-through to that class's own page — the
      * {@code ClassCdd} the reviewer works with, not just a name in a drawing.</p>
      */
-    private fun nodesOf(included: List<ClassCdd>): List<UmlDiagramLayout.Node> =
-        included
-            .filter { !it.candidateName.isNullOrEmpty() }
-            .sortedWith(compareBy({ nameOf(it) }, { it.candidateName }))
+    private fun nodesOf(
+        included: List<ClassCdd>,
+        edges: List<UmlDiagramLayout.Edge>,
+    ): List<UmlDiagramLayout.Node> =
+        orderByConnectivity(
+            included
+                .filter { !it.candidateName.isNullOrEmpty() }
+                .sortedWith(compareBy({ nameOf(it) }, { it.candidateName })),
+            edges,
+        )
             .map {
                 UmlDiagramLayout.Node(
                     it.candidateName,
@@ -436,6 +451,95 @@ class ClassDiagram {
                     it.objectType,
                 )
             }
+
+    /**
+     * Reorders the classes <em>inside each sub-domain band</em> so that classes which collaborate end up
+     * adjacent in the list, which is the order the layout engine reads.
+     *
+     * <p>{@code UmlDiagramLayout#place} fills its grid row by row in this order, so two classes one
+     * position apart land in neighbouring columns — the distance between two boxes in the picture is, to
+     * a first approximation, the distance between their positions in this list.  Alphabetical order
+     * ignores that: a class and its collaborator whose names begin with different letters land in
+     * different columns, so the connector between them runs across every box in between, and crosses
+     * every connector that does the same.  Packing collaborators together is what shortens those
+     * connectors and removes those crossings.</p>
+     *
+     * <p>Only the order <em>inside</em> a band changes.  The bands stay contiguous and in their own
+     * order, so a sub-domain is still one visible block — and only edges whose <em>both</em> ends are in
+     * the band are used, because an edge leaving the band cannot be shortened by reordering either end
+     * within its own band (that is the client's force layout's job).</p>
+     */
+    private fun orderByConnectivity(
+        sorted: List<ClassCdd>,
+        edges: List<UmlDiagramLayout.Edge>,
+    ): List<ClassCdd> = sorted
+        // `sorted` is already grouped by sub-domain, so `groupBy` yields the bands in their own order and
+        // contiguity is preserved by construction.
+        .groupBy { nameOf(it) }
+        .values
+        .flatMap { band -> orderBand(band, edges) }
+
+    /**
+     * One band's classes, ordered by <b>Reverse Cuthill–McKee</b>.
+     *
+     * <p>RCM is the classic ordering for keeping the non-zeros of a sparse matrix near its diagonal: a
+     * breadth-first walk, each vertex expanding into its lowest-degree unvisited neighbour first, and the
+     * resulting order reversed.  For vertices that a layout engine will wrap into a grid — which is what
+     * {@code UmlDiagramLayout#place} does with this order — that is exactly the property wanted:
+     * connected vertices end up a small number of positions apart, so their connector is short and
+     * crosses little.</p>
+     *
+     * <p>The walk starts at a lowest-degree vertex and every tie is broken by name, so the result is a
+     * function of the model alone: the seed stays reproducible, which is what the offline guardrails
+     * rely on.</p>
+     */
+    private fun orderBand(
+        band: List<ClassCdd>,
+        edges: List<UmlDiagramLayout.Edge>,
+    ): List<ClassCdd> {
+        val names = band.map { it.candidateName }
+        val present = names.toSet()
+        // Undirected adjacency inside the band: a collaboration has no direction for this purpose, and a
+        // second collaboration between the same two classes must not count twice towards a degree.
+        val neighbours = HashMap<String, MutableSet<String>>()
+        for (edge in edges) {
+            val source = edge.source()
+            val target = edge.target()
+            if (source == target || source !in present || target !in present) continue
+            neighbours.getOrPut(source) { LinkedHashSet() }.add(target)
+            neighbours.getOrPut(target) { LinkedHashSet() }.add(source)
+        }
+        val degree = { name: String -> neighbours[name]?.size ?: 0 }
+        val lowestDegreeFirst = compareBy<Pair<String, Int>>({ it.second }, { it.first })
+
+        val visited = HashSet<String>()
+        val walk = ArrayList<String>(names.size)
+        for (seed in names.map { it to degree(it) }.sortedWith(lowestDegreeFirst)) {
+            if (!visited.add(seed.first)) continue
+            val queue = ArrayDeque<String>()
+            queue.addLast(seed.first)
+            while (queue.isNotEmpty()) {
+                val name = queue.removeFirst()
+                walk.add(name)
+                val next = (neighbours[name] ?: emptySet())
+                    .filter { it !in visited }
+                    .map { it to degree(it) }
+                    .sortedWith(lowestDegreeFirst)
+                    .map { it.first }
+                for (neighbour in next) {
+                    if (visited.add(neighbour)) queue.addLast(neighbour)
+                }
+            }
+        }
+
+        // RCM's reversal: the walk starts at the *fringe* of each component, so reversing it starts at
+        // the dense middle and walks outwards, which is the end that lands neighbours closest together.
+        val rank = walk.asReversed().withIndex().associate { (position, name) -> name to position }
+        // `sortedWith` is stable, so two classes sharing a name (a duplicate row) keep their order.
+        return band.sortedWith(
+            compareBy({ rank[it.candidateName] ?: Int.MAX_VALUE }, { it.candidateName }),
+        )
+    }
 
     /**
      * The two ends of a collaboration that is drawn in a diagram, or {@code null} when it is not drawn
