@@ -37,7 +37,7 @@ public class JavaCodeTest {
 
     @BeforeEach
     public void setUp() {
-        classUnderTest = new DomainModels(mockRepositoryService, mockReviews, mockCorpusRepository);
+        classUnderTest = new DomainModels(mockRepositoryService, mockReviews, mockCorpusRepository, null);
     }
 
     @Test

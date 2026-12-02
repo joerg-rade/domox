@@ -7,6 +7,7 @@ import domox.dom.crc.model.ModelContent;
 import domox.dom.crc.model.ReviewRationale;
 import domox.dom.requirements.CorpusRepository;
 import domox.port.DomainConstants;
+import domox.port.LayoutPort;
 import generate.ClassDiagram;
 import generate.JavaCode;
 import jakarta.annotation.Priority;
@@ -63,12 +64,22 @@ public class DomainModels {
     private final Reviews reviews;
     private final CorpusRepository corpusRepository;
 
+    /**
+     * The graph-layout engine the assembled diagrams are <em>seeded</em> with, or {@code null} where none
+     * is wired in (a unit test, an offline guardrail) — {@link UmlDiagramLayout} then falls back to its own
+     * grid.  Held here rather than in {@link UmlClassDiagram} because this service is what builds a
+     * diagram, and a view model handed over eagerly by {@link #showUmlDiagrams(DomainModel)} never goes
+     * through the framework's own injection.
+     */
+    private final LayoutPort layoutPort;
+
     @Inject
     public DomainModels(RepositoryService repositoryService, Reviews reviews,
-                        CorpusRepository corpusRepository) {
+                        CorpusRepository corpusRepository, LayoutPort layoutPort) {
         this.repositoryService = repositoryService;
         this.reviews = reviews;
         this.corpusRepository = corpusRepository;
+        this.layoutPort = layoutPort;
     }
 
     @ActionLayout(sequence = "1")
@@ -304,7 +315,7 @@ public class DomainModels {
             final DomainModel domainModel,
             final String kind,
             final String subDomainName) {
-        return UmlClassDiagram.of(domainModel, kind, subDomainName)
+        return UmlClassDiagram.of(domainModel, kind, subDomainName, layoutPort)
                 .withGraph(DiagramKind.of(kind).graph(domainModel, subDomainName));
     }
 

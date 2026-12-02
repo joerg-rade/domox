@@ -210,6 +210,20 @@ domox:
   #                 leave empty for an endpoint whose data is in the default graph (DBpedia, Wikidata).
   #
   # The endpoint-only settings are inert while endpoint-url is blank.
+  # Graph-layout engine behind the assembled UML class diagrams (ClassDiagram →
+  # UmlDiagramLayout → LayoutPort).  The model has no stored geometry, so the boxes have to be
+  # placed somewhere; a force-directed engine (Graphviz `sfdp`, a LOCAL binary — not the Kroki
+  # service the PDF path uses, so a layout needs no network round trip) shortens the connectors
+  # and removes the crossings the plain grid seed cannot.
+  #
+  #   binary           the engine to run, by name on PATH or by absolute path.  A host without it
+  #                    is not a failure: every layout error falls back to the built-in grid seed,
+  #                    so the diagram is plainer rather than broken.
+  #   timeout-seconds  how long to wait before falling back to the grid.  Generous: a large model
+  #                    takes seconds, and a wrong answer is much worse than a slow one.
+  layout:
+    binary: sfdp
+    timeout-seconds: 20
   rdf:
     endpoint-url: http://localhost:3030/ds/sparql
     local-resource: ""

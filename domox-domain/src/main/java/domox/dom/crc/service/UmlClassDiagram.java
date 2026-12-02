@@ -2,6 +2,7 @@ package domox.dom.crc.service;
 import domox.DomainModule;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.rdf.UmlDiagramLayout;
+import domox.port.LayoutPort;
 import generate.ClassDiagram;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -128,6 +129,26 @@ public class UmlClassDiagram {
     private DomainModels domainModels;
 
     /**
+     * The graph-layout engine {@link #getD3Graph()} seeds the boxes with, or {@code null} where none is
+     * wired in — {@link UmlDiagramLayout} then falls back to its own grid.
+     *
+     * <p>Injected as well as handed over by {@link #of} because the two paths are different instances:
+     * the action's diagram is built eagerly and receives the port from {@link DomainModels}, while a view
+     * model <em>reloaded from its memento</em> (a page reload) is rebuilt by the framework, which injects
+     * this field and re-derives the graph ({@link #ensureDerived()}).  Without the injection a reloaded
+     * page would quietly draw the grid's picture instead of the engine's.</p>
+     *
+     * <p>Hidden from the metamodel, like {@link #domainModels}: an injected collaborator is not a property
+     * (see {@code CODING_STANDARDS.md} §2).</p>
+     */
+    @Inject
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private LayoutPort layoutPort;
+
+    /**
      * The diagram as a {@link ClassDiagram.Graph} — the boxes and connectors, assembled once by
      * {@link DomainModels}.
      *
@@ -166,7 +187,7 @@ public class UmlClassDiagram {
         return graph == null
                 ? UmlDiagramLayout.EMPTY_GRAPH
                 : UmlDiagramLayout.render(graph.getTitle(), graph.getNodes(), graph.getEdges(),
-                        graph.getPackages());
+                        graph.getPackages(), layoutPort);
     }
 
     /**
@@ -209,15 +230,29 @@ public class UmlClassDiagram {
         return DiagramKind.of(kind).describe(subDomainName);
     }
 
-    /** Factory used by {@link DomainModels}; the caller then supplies the content via {@link #withGraph}. */
+    /**
+     * The same, for a caller with no graph-layout engine — a unit test, or an offline guardrail that wants
+     * the deterministic grid seed {@link UmlDiagramLayout} falls back to.  Equivalent to passing a
+     * {@code null} port.
+     */
     static UmlClassDiagram of(
             final DomainModel domainModel,
             final String kind,
             final String subDomainName) {
+        return of(domainModel, kind, subDomainName, null);
+    }
+
+    /** Factory used by {@link DomainModels}; the caller then supplies the content via {@link #withGraph}. */
+    static UmlClassDiagram of(
+            final DomainModel domainModel,
+            final String kind,
+            final String subDomainName,
+            final LayoutPort layoutPort) {
         final UmlClassDiagram viewModel = new UmlClassDiagram();
         viewModel.domainModel = domainModel;
         viewModel.kind = kind;
         viewModel.subDomainName = subDomainName;
+        viewModel.layoutPort = layoutPort;
         return viewModel;
     }
 

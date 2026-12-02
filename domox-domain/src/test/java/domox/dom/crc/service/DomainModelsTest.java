@@ -53,7 +53,7 @@ class DomainModelsTest {
 
     @BeforeEach
     public void setUp() {
-        classUnderTest = new DomainModels(mockRepositoryService, mockReviews, mockCorpusRepository);
+        classUnderTest = new DomainModels(mockRepositoryService, mockReviews, mockCorpusRepository, null);
     }
 
     @Test
@@ -200,10 +200,19 @@ class DomainModelsTest {
         final UmlDiagramSet result = classUnderTest.showUmlDiagrams(model);
 
         // when / then — the whole model keeps the empty box, the filtered tab drops it
-        assertThat(result.payloadOf(UmlDiagramSet.TAB_WHOLE_MODEL))
-                .contains("\"id\":\"Store\"").contains("\"id\":\"Till\"");
-        assertThat(result.payloadOf(UmlDiagramSet.TAB_FILTERED_MODEL))
-                .contains("\"id\":\"Store\"").doesNotContain("\"id\":\"Till\"");
+        final String wholeModel = result.payloadOf(UmlDiagramSet.TAB_WHOLE_MODEL);
+        assertThat(wholeModel).contains("\"id\":\"Store\"").contains("\"id\":\"Till\"");
+        final String filtered = result.payloadOf(UmlDiagramSet.TAB_FILTERED_MODEL);
+        assertThat(filtered).contains("\"id\":\"Store\"").doesNotContain("\"id\":\"Till\"");
+
+        // and the filtered tab is drawn by the *force* renderer, exactly as the whole model is: it is the
+        // same assembled diagram, so it is the same `{"layout":"uml","force":true,…}` payload the client
+        // branches on (`renderForceUml` — a seed grid plus a `d3-force` simulation the reader can drag).
+        // It must not fall into the *static* branch (`"layout":"uml"` without `force`), which redraws the
+        // OntoUML export's own stored geometry — an assembled diagram has none to redraw.
+        assertThat(filtered).startsWith("{\"layout\":\"uml\",\"force\":true,");
+        assertThat(filtered).as("the class flavour, not the sub-domain overview's packages")
+                .doesNotContain("\"packages\":true");
     }
 
     @Test

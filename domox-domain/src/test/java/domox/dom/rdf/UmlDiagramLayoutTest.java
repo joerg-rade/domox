@@ -1,7 +1,13 @@
 package domox.dom.rdf;
 
+import domox.dom.rdf.geometry.Pt;
+import domox.port.LayoutPort;
+
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -751,6 +757,10 @@ class UmlDiagramLayoutTest {
      * A node whose member lists are {@code null} — a hand-built one — draws the plain box with two empty
      * compartments rather than failing: the layout is total, like everything else here.
      */
+    /**
+     * A node whose member lists are {@code null} — a hand-built one — draws the plain box with two empty
+     * compartments rather than failing: the layout is total, like everything else here.
+     */
     @Test
     void toleratesANodeWithNoMemberLists() {
         final String json = UmlDiagramLayout.render("Demo",
@@ -760,5 +770,169 @@ class UmlDiagramLayoutTest {
         assertThat(nodeValue(json, "a", "h")).isEqualTo("40");
         assertThat(nodeValue(json, "a", "attributes")).isEqualTo("[]");
         assertThat(nodeValue(json, "a", "methods")).isEqualTo("[]");
+    }
+
+    // -- the graph-layout engine (LayoutPort) ----------------------------------
+
+    /**
+     * A {@link LayoutPort} that answers with whatever the test tells it to and <b>records the graph it was
+     * asked about</b>, so a test can pin both halves of the contract: what the engine is handed, and what
+     * the picture does with what it returns.
+     */
+    private static final class FakeEngine implements LayoutPort {
+
+        private final Function<Graph, Map<String, Pt>> answer;
+
+        private Graph asked;
+
+        FakeEngine(final Function<Graph, Map<String, Pt>> answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public Map<String, Pt> layout(final Graph graph) {
+            this.asked = graph;
+            return answer.apply(graph);
+        }
+
+        /** The graph this engine was asked to lay out, or {@code null} when it was never asked. */
+        Graph asked() {
+            return asked;
+        }
+    }
+
+    /** An engine that places every box of the graph 1000 units apart on the diagonal, in graph order. */
+    private static FakeEngine engineOnADiagonal() {
+        return new FakeEngine(graph -> {
+            final Map<String, Pt> centres = new LinkedHashMap<>();
+            int at = 0;
+            for (final LayoutPort.Node node : graph.nodes()) {
+                centres.put(node.id(), new Pt(1000 + at * 1000, 2000 + at * 1000));
+                at++;
+            }
+            return centres;
+        });
+    }
+
+    /**
+     * <b>The engine's geometry is the seed.</b>  When a port is supplied the boxes are centred on the
+     * points it returns and the grid is not consulted at all — which is the whole point of the port: a
+     * force-directed engine places connected boxes near one another, so the connectors are short and cross
+     * little, where the grid only knows the order it was given.
+     *
+     * <p>The payload's coordinates are relative to the drawing's bounding box (the writer moves the origin
+     * to its {@code PADDING}), so the assertion is on the <em>displacement</em> the engine chose: 1000
+     * units apart on both axes.</p>
+     */
+    @Test
+    void seedsTheBoxesWhereTheEnginePlacesThem() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "one"), node("b", "Beta", "one")),
+                List.of(new UmlDiagramLayout.Edge("a", "b", UmlDiagramLayout.ASSOCIATION, "")),
+                false, engineOnADiagonal());
+
+        assertThat(nodeValue(json, "a", "x")).isEqualTo("24");               // the origin box
+        assertThat(nodeValue(json, "a", "y")).isEqualTo("24");
+        assertThat(nodeValue(json, "b", "x")).isEqualTo("1024");             // 1000 units right of it
+        assertThat(nodeValue(json, "b", "y")).isEqualTo("1024");             // and 1000 below
+        // 1180 x 1040 of boxes (two 180x40 boxes 1000 apart) plus the writer's 24-unit margin each side —
+        // a canvas the grid would never have produced (two 180x40 boxes in one row is 480 x 128).
+        assertThat(json).contains("\"canvas\":{\"width\":1228,\"height\":1088}");
+    }
+
+    /**
+     * <b>The caller measures, the engine only places.</b>  The engine is handed each box's id and the
+     * rectangle {@code UmlDiagramLayout} already sized for it, and nothing else — so the picture cannot end
+     * up with a box drawn to one size and placed for another.  An edge is handed over only when both its
+     * ends are drawn, because an engine told about a box nobody draws would lay the diagram out around it.
+     */
+    @Test
+    void givesTheEngineEachBoxsMeasuredRectangleAndOnlyDrawableEdges() {
+        final FakeEngine engine = engineOnADiagonal();
+        UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "one", List.of("id: Long"), List.of()),
+                        node("b", "Beta", "one")),
+                List.of(new UmlDiagramLayout.Edge("a", "b", UmlDiagramLayout.ASSOCIATION, ""),
+                        new UmlDiagramLayout.Edge("a", "ghost", UmlDiagramLayout.ASSOCIATION, ""),
+                        new UmlDiagramLayout.Edge("b", "b", UmlDiagramLayout.ASSOCIATION, "")),
+                false, engine);
+
+        assertThat(engine.asked()).as("the engine was asked").isNotNull();
+        assertThat(engine.asked().nodes()).as("the box is handed over with its measured size")
+                .containsExactly(new LayoutPort.Node("a", 180.0, 48.0), new LayoutPort.Node("b", 180.0, 40.0));
+        assertThat(engine.asked().edges())
+                .as("the edge to a box nobody draws, and the edge a box has to itself, are not")
+                .containsExactly(new LayoutPort.Edge("a", "b"));
+    }
+
+    /** No engine wired in (a unit test, an offline guardrail) — the deterministic grid seed is used. */
+    @Test
+    void fallsBackToTheGridWhenThereIsNoEngine() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "one"), node("b", "Beta", "one")), List.of(),
+                false, null);
+
+        assertThat(nodeValue(json, "a", "x")).isEqualTo("24");
+        assertThat(nodeValue(json, "b", "x")).isEqualTo("276");
+    }
+
+    /**
+     * <b>All or nothing.</b>  A box the engine did not place would be left at the grid's position while
+     * every other box sat where the engine put it, and a diagram half-placed by each reads as a mistake
+     * rather than as a fallback — so a partial answer is discarded and the grid is used whole.
+     */
+    @Test
+    void fallsBackToTheGridWhenTheEnginePlacesFewerThanEveryBox() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "one"), node("b", "Beta", "one")), List.of(),
+                false, new FakeEngine(graph -> Map.of("a", new Pt(1000, 2000))));
+
+        assertThat(nodeValue(json, "a", "x")).isEqualTo("24");
+        assertThat(nodeValue(json, "b", "x")).as("the grid's second column, not the engine's canvas")
+                .isEqualTo("276");
+    }
+
+    /**
+     * <b>A layout is a decoration, not a requirement.</b>  A port that throws — a missing binary, a
+     * timed-out process — must not turn a missing engine into a broken page, so the grid is used and the
+     * picture is the one this class has always drawn.
+     */
+    @Test
+    void fallsBackToTheGridWhenTheEngineFails() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "one"), node("b", "Beta", "one")), List.of(),
+                false, new FakeEngine(graph -> {
+                    throw new IllegalStateException("no sfdp on this host");
+                }));
+
+        assertThat(nodeValue(json, "a", "x")).isEqualTo("24");
+        assertThat(nodeValue(json, "b", "x")).isEqualTo("276");
+    }
+
+    /** An empty diagram asks no engine anything, and is still the empty canvas it always was. */
+    @Test
+    void doesNotAskTheEngineAboutAnEmptyDiagram() {
+        final FakeEngine engine = engineOnADiagonal();
+        final String json = UmlDiagramLayout.render("Empty", List.of(), List.of(), false, engine);
+
+        assertThat(json).contains("\"canvas\":{\"width\":48,\"height\":48}");
+        assertThat(engine.asked()).as("nothing to lay out, so nothing was asked").isNull();
+    }
+
+    /**
+     * The engine lays the <b>whole</b> diagram out — the bands and the inheritance layering are the grid's
+     * reading aids, not the engine's input.  A caller that wants them passes no port.
+     */
+    @Test
+    void givesTheEngineOneGraphForTheWholeDiagramNotOnePerBand() {
+        final FakeEngine engine = engineOnADiagonal();
+        UmlDiagramLayout.render("Demo",
+                List.of(node("a", "Alpha", "one"), node("b", "Beta", "two"), node("c", "Gamma", "two")),
+                List.of(), false, engine);
+
+        assertThat(engine.asked().nodes()).as("all three boxes, bands and all")
+                .containsExactly(new LayoutPort.Node("a", 180.0, 40.0),
+                        new LayoutPort.Node("b", 180.0, 40.0),
+                        new LayoutPort.Node("c", 180.0, 40.0));
     }
 }
