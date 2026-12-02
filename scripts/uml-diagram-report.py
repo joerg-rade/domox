@@ -13,6 +13,11 @@ Usage:
   scripts/uml-diagram-report.py --payload payload.json   # analyse a payload file (no instance)
   scripts/uml-diagram-report.py --payload target/uml-payloads   # a whole dumped directory
   scripts/uml-diagram-report.py --check              # exit 1 when any invariant is violated
+  scripts/uml-diagram-report.py --metrics --payload domox-adapter/target/uml-payloads \\
+                                             --payload domox-domain/target/uml-payloads
+                                                     # connector length / crossings / box overlaps
+                                                     # (the numbers a layout is judged by; the same
+                                                     # payloads, so still no running instance)
 
 The payloads come from two offline dumps, so a measurement run needs **no running instance**:
 `mvn -o -pl domox-adapter test -Dtest=UmlLayoutIntegrityTest` writes every *static* diagram to
@@ -250,6 +255,101 @@ def analyse(payload):
     return report
 
 
+# ---- metrics (connector length / crossings / overlaps — the numbers a layout is judged by) -----
+#
+# The shipped javadoc quotes figures ("grid 1520 crossings / mean 1899, engine 5 crossings / mean
+# 373") that used to come from a throwaway harness in /tmp — 61 distinct temp paths, gone after the
+# session.  This is that harness, in the repo: it reads the payload dumps `check.sh` already writes, so
+# re-measuring a layout is one command and needs no instance.  It mirrors `LayoutBenchmark`
+# (centre-to-centre straight lines, proper crossings only, links sharing an endpoint skipped), so a
+# `--metrics` row and a `BENCH` line mean the same thing.
+
+def _segments_cross(a1, a2, b1, b2):
+    """Proper (strict) intersection of two segments — the same test as `LayoutBenchmark.crosses`, so a
+    crossing count here is comparable with a `BENCH` line.  Endpoint touches do not count."""
+    def side(px, py, qx, qy, rx, ry):
+        return (qx - px) * (ry - py) - (qy - py) * (rx - px)
+
+    d1 = side(a1[0], a1[1], a2[0], a2[1], b1[0], b1[1])
+    d2 = side(a1[0], a1[1], a2[0], a2[1], b2[0], b2[1])
+    d3 = side(b1[0], b1[1], b2[0], b2[1], a1[0], a1[1])
+    d4 = side(b1[0], b1[1], b2[0], b2[1], a2[0], a2[1])
+    return ((d1 > 0 > d2) or (d1 < 0 < d2)) and ((d3 > 0 > d4) or (d3 < 0 < d4))
+
+
+def _percentile(sorted_values, fraction):
+    """Nearest-rank percentile of an already-sorted list (empty list -> 0.0)."""
+    if not sorted_values:
+        return 0.0
+    at = min(len(sorted_values) - 1, int(round(fraction * (len(sorted_values) - 1))))
+    return sorted_values[at]
+
+
+def metrics(payload):
+    """Edge length (mean/median/p90/max and how many exceed 1000), crossing count, overlapping box
+    pairs with their total overlap area, the closest two box centres, and the canvas size — over one
+    payload.  Centre-to-centre straight lines, exactly as `LayoutBenchmark` measures them."""
+    boxes = _boxes(payload)
+    links = [(link.get("source"), link.get("target")) for link in payload.get("links", [])]
+    links = [(s, t) for s, t in links if s in boxes and t in boxes]
+    centres = {i: (b[0] + b[2] / 2, b[1] + b[3] / 2) for i, b in boxes.items()}
+
+    lengths = sorted(math.hypot(centres[s][0] - centres[t][0], centres[s][1] - centres[t][1])
+                     for s, t in links)
+
+    crossings = 0
+    for i in range(len(links)):
+        for j in range(i + 1, len(links)):
+            s1, t1 = links[i]
+            s2, t2 = links[j]
+            if len({s1, t1, s2, t2}) < 4:
+                continue                      # they share an endpoint; a meeting is not a crossing
+            if _segments_cross(centres[s1], centres[t1], centres[s2], centres[t2]):
+                crossings += 1
+
+    closest = float("inf")
+    overlapping = 0
+    overlap_area = 0.0
+    ids = list(boxes)
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            ax, ay, aw, ah = boxes[ids[i]]
+            bx, by, bw, bh = boxes[ids[j]]
+            closest = min(closest, _centre_distance(boxes[ids[i]], boxes[ids[j]]))
+            ox = min(ax + aw, bx + bw) - max(ax, bx)
+            oy = min(ay + ah, by + bh) - max(ay, by)
+            if ox > 0 and oy > 0:
+                overlapping += 1
+                overlap_area += ox * oy
+
+    canvas = payload.get("canvas", {})
+    return {
+        "title": payload.get("title", "?"),
+        "boxes": len(boxes), "links": len(links),
+        "width": canvas.get("width", "?"), "height": canvas.get("height", "?"),
+        "mean": (sum(lengths) / len(lengths)) if lengths else 0.0,
+        "median": _percentile(lengths, 0.5),
+        "p90": _percentile(lengths, 0.9),
+        "max": lengths[-1] if lengths else 0.0,
+        "over1000": sum(1 for v in lengths if v > 1000),
+        "crossings": crossings,
+        "closest": 0.0 if closest == float("inf") else closest,
+        "overlapping": overlapping,
+        "overlapArea": overlap_area,
+    }
+
+
+def report_metrics(payloads):
+    print(f"  {'diagram':<38} {'boxes':>5} {'links':>5} {'mean':>6} {'med':>6} {'p90':>6}"
+          f" {'max':>7} {'>1000':>5} {'cross':>5} {'closest':>7} {'ovlp':>4} {'ovlpArea':>9}  canvas")
+    for payload in payloads:
+        m = metrics(payload)
+        print(f"  {m['title']:<38} {m['boxes']:>5} {m['links']:>5}"
+              f" {m['mean']:>6.0f} {m['median']:>6.0f} {m['p90']:>6.0f} {m['max']:>7.0f}"
+              f" {m['over1000']:>5} {m['crossings']:>5} {m['closest']:>7.1f}"
+              f" {m['overlapping']:>4} {m['overlapArea']:>9.0f}  {m['width']}x{m['height']}")
+
+
 # ---- entry point ------------------------------------------------------------------------------
 
 def main():
@@ -263,6 +363,10 @@ def main():
                              "domox-adapter/target/uml-payloads)")
     parser.add_argument("--check", action="store_true",
                         help="exit 1 when any diagram violates an invariant")
+    parser.add_argument("--metrics", action="store_true",
+                        help="report connector length / crossings / box overlaps per diagram "
+                             "instead of the geometry invariants (mirrors LayoutBenchmark's numbers; "
+                             "reads the same payloads, so no instance is needed)")
     args = parser.parse_args()
 
     payloads = []
@@ -283,6 +387,10 @@ def main():
                 print(f"  [FAIL] {name or '(richest)'}: {exc}")
                 if args.check:
                     sys.exit(1)
+
+    if args.metrics:
+        report_metrics(payloads)
+        sys.exit(0)
 
     print(f"  {'diagram':<38} {'nodes':>5} {'links':>5} {'hidden':>6} {'float':>5}"
           f" {'back':>4} {'stray':>5} {'corn':>4} {'shar':>4} {'side':>4} {'shrt':>4} {'dept':>4}"

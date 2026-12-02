@@ -3,9 +3,9 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 12 steps: schema drift + layout XML + script syntax + Java imports + dep alignment + mermaid styling + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–9: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
-#   bash scripts/check.sh --quick    # the seven instant, Maven-free steps: schema drift + layout XML + script syntax + Java imports + dep alignment + mermaid styling + doc drift (what the pre-commit hook runs)
+#   bash scripts/check.sh            # all 13 steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–10: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh --quick    # the eight instant, Maven-free steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + doc drift (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
 # schema-drift guardrail applies. Steps that cannot run right now (e.g. the domox-db container
@@ -105,6 +105,25 @@ if command -v python3 >/dev/null 2>&1; then
   fi
 else
   skip "python3 not available — the Java import check can't run"
+fi
+
+# --- Port wiring (a domain-declared port the domain never calls; instant, Maven-free) -------------
+# The hexagonal split makes "wired but unused" easy: a port and its adapter are two edits in two
+# modules, and the second one (the domain side calling the port) is the one with no signal — a bean
+# nobody injects boots fine, and every other check stays green.  That is how the sfdp LayoutPort
+# shipped complete, well-tested and injected nowhere.  Fails when a *Port interface is referenced by
+# no production class outside domox.adapter (an implementation is not a use).  See check-port-wiring.py.
+step "Port wiring (every domox.port.*Port is used outside the adapter)"
+if command -v python3 >/dev/null 2>&1; then
+  if PORTOUT=$(python3 scripts/check-port-wiring.py 2>&1); then
+    printf '%s\n' "$PORTOUT" | sed 's/^/    /'
+    ok "every port is referenced by the domain"
+  else
+    printf '%s\n' "$PORTOUT" | sed 's/^/    /'
+    bad "a port is wired but unused — see the FAIL lines above"
+  fi
+else
+  skip "python3 not available — the port-wiring check can't run"
 fi
 
 # --- Dependency alignment (pom vs the Causeway parent chain) -------------------------
@@ -207,14 +226,19 @@ if mvn -B test -pl domox-webapp -Dtest='domox.webapp.unittests.**' -am \
 else
   bad "webapp unit tests failed (log: $LOG — last lines: $(tail -5 "$LOG" | tr '\n' ' '))"
 fi
-# The RDF/OWL adapter test is container-free as well, but the adapter module's OTHER tests spin up
-# containers (Kroki, CoreNLP), so run this class by name rather than the whole module.
+# The adapter module's OTHER tests spin up containers (Kroki, CoreNLP), so run the container-free
+# packages by PATTERN rather than by class name: `domox.adapter.rdf.**` (the Jena adapter + the UML
+# geometry invariants) and `domox.adapter.layout.**` (SfdpLayoutAdapterTest — the one test pinning the
+# `-Tplain` parse, which is exactly the bug that made a wrong regex look like a missing binary).
+# A pattern picks up a new container-free adapter test without editing this script — the same reason
+# the webapp step above names `domox.webapp.unittests.**` rather than its classes.  (LayoutBenchmark
+# stays out on purpose: its name does not match surefire's `*Test` default, so it remains opt-in.)
 LOG=/tmp/domox-check-unit-rdf.log
-if mvn -B test -pl domox-adapter -Dtest=JenaRdfAdapterTest,UmlLayoutIntegrityTest -am \
+if mvn -B test -pl domox-adapter -Dtest='domox.adapter.rdf.**,domox.adapter.layout.**' -am \
   -Dsurefire.failIfNoSpecifiedTests=false -Dmaven.build.cache.enabled=false >"$LOG" 2>&1; then
-  ok "RDF adapter tests passed"
+  ok "RDF + layout adapter tests passed"
 else
-  bad "RDF adapter tests failed (log: $LOG — last lines: $(tail -5 "$LOG" | tr '\n' ' '))"
+  bad "RDF + layout adapter tests failed (log: $LOG — last lines: $(tail -5 "$LOG" | tr '\n' ' '))"
 fi
 
 # UmlLayoutIntegrityTest dumps every *static* diagram's payload to domox-adapter/target/uml-payloads, and
@@ -238,8 +262,9 @@ else
 fi
 
 # --- `--units`: the iteration gate — everything except the browser/instance/container steps ----------
-# Steps 1–9 (drift, layout XML, script syntax, Java imports, dependency alignment, mermaid, doc drift,
-# enforcer, unit tests + the offline UML payload report) are what a change to the domain or a view model
+# Steps 1–10 (drift, layout XML, script syntax, Java imports, port wiring, dependency alignment, mermaid,
+# doc drift, enforcer, unit tests + the offline UML payload report) are what a change to the domain or a
+# view model
 # needs, and they need no browser, no running instance and no container.  Before this tier existed the only
 # cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — four
 # headless Chromium renders, a probe against a running app and a Testcontainers boot, ~4 min in all.

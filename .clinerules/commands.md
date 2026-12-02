@@ -188,6 +188,17 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   **selective**: a bare punctuation char or a common word fills the ~48 KB cap and answers nothing (anchor
   it — `\bLegend\b`, or two alternatives), and for who-calls-what go straight to `search_symbol` →
   `analyze_calls`, which return locations rather than file bodies.
+- **Re-reading a file you have already read or edited → read the *region*, not the whole file.** The
+  hot files of a task family are the large ones, and that is where the whole-file default costs most:
+  the 2026-12-02 retro's session spent **11.7 MB on 450 `read_files` calls** (vs 5.0 MB from all 911
+  shell commands together), concentrated on `UmlDiagramLayout.java` (162 reads), `DiagramJsonWriter.java`
+  (90), `ClassDiagram.kt` (77), `d3-integration.mjs` (73). Pass `start_line`/`end_line` — a range read is
+  ~5 KB where a whole-file read of the same file is ~40 KB — and prefer `read_files` over a shell
+  `sed -n 'a,bp' <file>` for it (it numbers the lines and takes several files in one call). **And get the
+  path right the first time**: a wrong path costs a whole call — 15 of that session's 37 `LayoutPort.java`
+  reads went to `…/java/domox/dom/LayoutPort.java` (a doubled `dom/` segment) before the real
+  `…/java/domox/port/LayoutPort.java` was used, so confirm the path from a search hit rather than
+  assembling it from memory.
 - **IDE (JetBrains) MCP tools** → always pass `projectPath=/home/jrade/projects/domox`, otherwise they
   fail with "Unable to determine the target project".
 - **Coding standards (review)** → `CODING_STANDARDS.md` (repo root), esp. the
@@ -217,19 +228,19 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 12 steps (schema drift, layout XML, script
-syntax, unused Java imports, dependency alignment, mermaid styling, doc drift, enforcer rules by execution id
-(`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, four headless-browser
-renders, a webjar probe against the running app, and the metamodel guardrail). That is what CI runs in
-`.github/workflows/ci.yml` plus two local-only steps (schema drift, doc drift). Two cheaper tiers:
-`bash scripts/check.sh --units` — steps 1–9, the iteration gate: no browser, no running instance, no
-container, ~1 min; and `bash scripts/check.sh --quick` — the seven instant, Maven-free steps (drift, layout
-XML, .mjs/.py syntax, Java imports, dependency alignment, mermaid styling, doc drift), which is what the
-pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a step is
-one edit — this sentence's count is the only prose to update. The instance-facing steps (the four renders,
-the webjar probe) hit **whatever answers on :8080**: a stale build passes them, so restart
+Quick checks after a change: run `bash scripts/check.sh` — all 13 steps (schema drift, layout XML, script
+syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, doc drift, enforcer rules by
+execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, four
+headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). That is what
+CI runs in `.github/workflows/ci.yml` plus two local-only steps (schema drift, doc drift). Two cheaper tiers:
+`bash scripts/check.sh --units` — steps 1–10, the iteration gate: no browser, no running instance, no
+container, ~1 min; and `bash scripts/check.sh --quick` — the eight instant, Maven-free steps (drift, layout
+XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, doc drift), which is
+what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
+step is one edit — this sentence's count is the only prose to update. The instance-facing steps (the four
+renders, the webjar probe) hit **whatever answers on :8080**: a stale build passes them, so restart
 (`bash scripts/run-app.sh`) if the app itself changed. And skip `--units` if a full run is coming anyway —
-it repeats steps 1–9.
+it repeats steps 1–10.
 
 # Shell Execution Formatting Rules
 
@@ -240,9 +251,15 @@ When preparing terminal execution requests:
 
 ## Tool limits that look like task failures
 
-Two hard limits of the *tools*, not of the repo — each one cost a session real time, and each one
+Three hard limits of the *tools*, not of the repo — each one cost a session real time, and each one
 fails in a way that reads like something else went wrong:
 
+- **A `run_commands` result that comes back empty — no output *and* no exit code — is a known harness
+  flake.** **Re-run the same command**; do not rewrite it. Two sessions have hit this independently
+  (the 2026-12-02 retro counted 6 near-empty shell results and 13 assistant messages reasoning about
+  them, one rewriting the command three ways — `createRequire`, a different harness, a different
+  invocation — before suspecting the tool), and the cost is turns spent debugging a command that was
+  fine. Only if the *same* command comes back empty twice is the command the thing to suspect.
 - **The editor tool caps `new_text` at ~6 000 characters.** A larger single call is rejected, and
   the failure arrives *after* the whole block was composed, so it looks like the edit was refused.
   Split anything longer into several calls (the plan doc for the UML gap-fix session went in as
@@ -273,15 +290,15 @@ You are pre-approved to run the following commands automatically when needed:
 - 'which', 'find', 'ls', 'pwd', 'cat', 'echo', 'grep', 'tail', 'head', 'less', 'more', 'cp', 'mv', 'mkdir', 'rmdir'
 
 ### Chained patterns:
-Any command whose first whitespace-delimited token is one of the exact commands above is pre-approved, whether standalone or chained with `&&`, `||`, `;`, `|`, and/or `2>&1`. Piping through `grep`, `sed`, `tail`, `head` for output filtering or line-range extraction is included. Additional arguments and flags may follow.
+Any command whose first whitespace-delimited token is one of the exact commands above is pre-approved, whether standalone or chained with `&&`, `||`, `;`, `|`, and/or `2>&1`. Piping through `grep`, `sed`, `tail`, `head` for **filtering the output of another command** is included. To read a file, or a line range of one, use `read_files` with `start_line`/`end_line` — not `sed -n 'a,bp' <file>` (see the region-read pointer under *Finding code*). Additional arguments and flags may follow.
 
 ### Examples of pre-approved commands (all variants):
 - source "$HOME/.sdkman/bin/sdkman-init.sh" && mvn compile -pl domox-domain -q 2>&1
 - source "$HOME/.sdkman/bin/sdkman-init.sh" && mvn compile -pl domox-domain 2>&1 | tail -15
 - source "$HOME/.sdkman/bin/sdkman-init.sh" && mvn test -pl domox-domain 2>&1 | tail -60
 - grep -n "ResponsibilityCdd" /home/jrade/projects/domox/domox-domain/src/main/java/domox/dom/crc/model/ResponsibilityCdd.java
-- cat -n /home/jrade/projects/domox/domox-domain/src/test/java/domox/dom/rules/RuleMatchesTest.java | sed -n '83,100p'
-- cat -n /home/jrade/projects/domox/domox-domain/src/main/java/domox/dom/rules/RuleMatches.java | sed -n '100,218p'
+- mvn -o -pl domox-domain test 2>&1 | sed -n '/BUILD/,/Tests run/p'   # filter a command's output…
+- docker ps -a --format '{{.Names}} {{.Status}}' 2>&1 | grep -i exited    # …never to read a file
 - docker exec domox-db psql -U postgres -d postgres -c "SELECT ... FROM domox.<table>"   # every table is in schema domox; public is empty
 - docker ps --format '{{.Names}} {{.Image}} {{.Status}}' 2>/dev/null | head -5
 - sdk current java 2>&1 | head -5

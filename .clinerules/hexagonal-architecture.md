@@ -97,6 +97,22 @@ domox-adapter/src/main/java/domox/adapter/
 - **DTOs that mirror external API shapes** stay in the adapter — never leak into the domain
 - The adapter may define its own **nested interfaces** for internal use, but the **primary port** is always in the domain
 
+**A new port is copied from `DiagramPort` (and `LayoutPort`), not designed from scratch.** The repo
+carries one worked example of the whole shape, and it answers *where does each of the four files go* —
+the question an `ask_question` call otherwise spends a turn on:
+
+| Piece | Copy from | Lands in |
+|---|---|---|
+| Port interface | `domox-domain/src/main/java/domox/port/DiagramPort.java` | `domox-domain/…/port/` |
+| `@Component` adapter | `domox-adapter/src/main/kotlin/domox/adapter/diagram/KrokiDiagramAdapter.kt` | `domox.adapter.<area>` |
+| `@ConfigurationProperties` | `domox-adapter/src/main/kotlin/domox/adapter/layout/SfdpProperties.kt` | `domox.adapter.<area>` (beside the adapter) |
+| Config block | the `domox.kroki` block in `domox-webapp/src/main/resources/application.yml` | a `domox.<area>` block |
+
+`LayoutPort` / `SfdpLayoutAdapter` / `SfdpProperties` / the `domox.layout` block were built by following
+exactly that example. The domain service then **constructor-injects the interface** (§6) — it never
+imports the adapter. (One caveat: `KrokiProperties.kt` itself sits in the bare `domox` package, which
+predates this rule — `SfdpProperties` is the correctly-placed example to copy.)
+
 ### 5. Transfer Objects (TOs / DTOs)
 
 ```mermaid
@@ -171,3 +187,5 @@ When reviewing code in this repo, check:
 - [ ] `domox-domain/pom.xml` does **not** declare a dependency on `domox-adapter`
 - [ ] External DTOs (NLP results, Kroki responses) stay in `domox-adapter` — not in `domox-domain`
 - [ ] The `domox.svc` package does not exist in `domox-domain` (services that wrap infrastructure belong in the adapter)
+- [ ] A new port was copied from the `DiagramPort`/`SfdpProperties` shape (§4) — four files, one `domox.<area>` config block — rather than designed from scratch
+- [ ] Every `domox.port.*Port` interface is referenced by at least one production class **outside** `domox.adapter` — an implementation is not a use (`scripts/check-port-wiring.py`, `check.sh` step 5)

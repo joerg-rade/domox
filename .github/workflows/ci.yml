@@ -77,12 +77,26 @@ jobs:
       - name: Run unit tests (domain + adapter)
         run: mvn -B -q test -pl domox-domain -am
 
-      # The adapter's full suite needs containers (Kroki / CoreNLP); the RDF/OWL retrieval test is
-      # container-free, so run it by name — it covers the Jena adapter plus the D3 JSON mapping.
-      # UmlLayoutIntegrityTest is container-free too, and asserts the UML diagram GEOMETRY invariants
-      # over the real ontology.ttl (arrow tips on box edges, no backtracks, no leaked points).
-      - name: Run RDF adapter tests (container-free)
-        run: mvn -B -q test -pl domox-adapter -Dtest=JenaRdfAdapterTest,UmlLayoutIntegrityTest -am -Dsurefire.failIfNoSpecifiedTests=false
+      # The adapter's full suite needs containers (Kroki / CoreNLP); the container-free packages are
+      # run by PATTERN rather than by class name, so a new container-free adapter test is picked up
+      # without editing this file: `domox.adapter.rdf.**` (the Jena adapter + the UML geometry
+      # invariants) and `domox.adapter.layout.**` (SfdpLayoutAdapterTest — the test pinning the
+      # `sfdp -Tplain` parse, whose failure mode is "wrong regex looks exactly like a missing binary").
+      # Graphviz is installed first: the one test that runs the REAL engine is `assumeTrue`-guarded, so
+      # without the binary it silently skips on CI and the parse is never exercised end to end.
+      # (LayoutBenchmark stays out on purpose: its name does not match surefire's `*Test` default.)
+      - name: Install Graphviz (for the real sfdp layout test)
+        run: sudo apt-get update && sudo apt-get install -y graphviz
+      - name: Run RDF + layout adapter tests (container-free)
+        run: mvn -B -q test -pl domox-adapter -Dtest='domox.adapter.rdf.**,domox.adapter.layout.**' -am -Dsurefire.failIfNoSpecifiedTests=false
+
+      # The hexagonal split makes "wired but unused" easy and every other check blind to it: a port and
+      # its adapter are two edits in two modules, and the domain side that *calls* the port is the one
+      # with no signal — a bean nobody injects boots fine and all 13 checks stay green.  That is how the
+      # sfdp LayoutPort shipped complete, well-tested and injected nowhere.  This fails when a
+      # domox.port.*Port is referenced by no production class outside domox.adapter.  Mirrors check.sh.
+      - name: Port wiring (every domox.port.*Port is used outside the adapter)
+        run: python3 scripts/check-port-wiring.py
 
       # Guards the trap that has broken startup twice: this pom overrides spring-boot.version,
       # which the Causeway parent chain also pins — drift mixes releases on the classpath and
