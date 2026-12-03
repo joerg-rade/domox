@@ -77,6 +77,11 @@ MCP endpoint, session handling and the **`spring.ai.mcp.server.protocol` 404 tra
 > ⚠️ `suggestSubDomains` is **advice, not a decision**. It sees use-case provenance only — no
 > business strategy, no roadmap, no org chart. Weigh it, rename the clusters, then decide.
 
+> 🔗 **The same tool class carries the icon axis.** `SubDomainMcpTools` also exposes
+> `listClassIcons()` and `assignIconToClass(ids, icon, reason)` — decorating each class box with a
+> semantic icon is the **decorate step of pass 3**, a separate axis from the sub-domain partition (a
+> class has both). It runs on the *filtered model* after this pass; wiring in `mcp-icon-pass.md`.
+
 ---
 
 ## 4. The pass, in order

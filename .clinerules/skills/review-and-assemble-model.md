@@ -21,9 +21,10 @@ flowchart TD
     C["corpus · use-case documents"]:::c0
     P1["pass 1 · review<br/>approve or reject each candidate"]:::c1
     P2["pass 2 · partition<br/>approved classes to sub-domains"]:::c2
+    D["decorate<br/>give each class a semantic icon"]:::c2
     P3["pass 3 · assemble<br/>re-measure the UML model<br/>ground it in the reference ontologies"]:::c3
 
-    C --> P1 --> P2 --> P3
+    C --> P1 --> P2 --> D --> P3
 ```
 
 Run the passes in order, and **verify each pass in the database before starting the next**: every
@@ -108,6 +109,30 @@ Decides *what the model now says*. Assembly is a **re-measurement, not a creatio
 `DomainModel` already exists (the analysis made it), and passes 1–2 have decided which of its
 candidates are real and which area each belongs to. Read the assembled model back:
 
+### Decorate — set the class icons
+
+The assembled diagram draws a **semantic icon** beside each class name (a person, a document, an
+amount, a process …) so a reader can tell the boxes apart at a glance. This is a step of *assembly*,
+not a review: it changes no diagram *membership* and no count — it only decorates the boxes the model
+already draws. It runs on the **filtered model** — `ModelContent#filteredClasses`, the model's
+approved classes minus the ones with nothing a reader can see (no approved attribute/responsibility,
+not used as an approved operation's argument type, not in the `Core` or `Shared` sub-domain) — after
+the sub-domain pass and the empty-class sweep, and before the diagram is rendered.
+
+| Tool | Role |
+|---|---|
+| `listClassIcons()` | the **fixed** vocabulary: each icon's FontAwesome token, glyph codepoint and meaning |
+| `assignIconToClass(candidateIds, icon, reason)` | assign (or clear) one icon on one or more classes — one token per shared meaning |
+
+The vocabulary is fixed (`domox.dom.crc.model.ClassIcon`), not free choice, so the same idea always
+gets the same icon across the model; **one icon maps to many classes by design**. A `reason` is
+required, the name is matched case-insensitively (a leading `fa-` is tolerated; blank or `none`
+clears), and the write is idempotent. It lands on `ClassCdd.icon` (`classcdd.ICON`, the enum token —
+the glyph hex is mapped at render time). Wiring, the filtered-model SQL and the pitfalls:
+`mcp-icon-pass.md`.
+
+Read the assembled model back:
+
 - `DomainModels#listAll()` finds the model; `DomainModels#showUmlDiagrams(domainModel)` is the page to
   *read* the model on — one tab per sub-domain, labelled with the sub-domain name, plus the overview and
   the whole model (each tab's diagram is assembled when that tab is shown, so the page opens on the
@@ -187,6 +212,7 @@ flowchart TD
     subgraph L2["on demand · wiring"]
         R1["mcp-review-pipeline<br/>pass 1 · driver, SQL"]:::l2
         R2["mcp-subdomain-pass<br/>pass 2 · 8 tools, evidence"]:::l2
+        R3["mcp-icon-pass<br/>pass 3 · decorate, icons"]:::l2
     end
     subgraph L3["references · opened last"]
         REF["identify-subdomains · SCHEMA.md<br/>fuseki README · plan"]:::l3
@@ -196,22 +222,26 @@ flowchart TD
     SK -->|"Wiring: driver, SQL"| R1
     R1 ==>|"pass 2 reuses the driver"| R2
     SK -.-> R2
-    R2 --> REF
+    R2 -->|"pass 3 decorates"| R3
+    R3 --> REF
 ```
 
 Read the diagram as **one column of layers**, top to bottom: `commands.md` routes the task family
 to this skill; the skill drives **pass 1** (`mcp-review-pipeline` — the session driver and the
 verification SQL) and **pass 2** (`mcp-subdomain-pass` — the eight sub-domain tools and the evidence
-chain). Pass 2 is the *prerequisite* and reuses pass 1's driver **verbatim** (the thick edge);
+chain). Pass 2 is the *prerequisite* and reuses pass 1's driver **verbatim** (the thick edge); pass 3
+decorates the model it partitioned (`mcp-icon-pass` — the two icon tools and the filtered-model SQL).
 `commands.md` also routes straight to a runbook when the task signature names one, without this
-skill. Both runbooks end at the same references below, and both drive the runtime — the MCP endpoint
-at `POST /mcp` and `domox-db`. Each runbook opens with a `pass N of 3` banner, so the reader can
-always tell which pass they are in.
+skill. All three runbooks end at the same references below, and all drive the runtime — the MCP
+endpoint at `POST /mcp` and `domox-db`. The first two runbooks open with a `pass N of 3` banner, so
+the reader can always tell which pass they are in; the icon runbook is the decorate step of pass 3.
 
 - `.clinerules/memory-bank/workflows/mcp-review-pipeline.md` — the MCP session driver, the
   decisions-file pre-flight, the 404 fix, the per-pass verification SQL.
 - `.clinerules/memory-bank/workflows/mcp-subdomain-pass.md` — the evidence chain, the eight
   sub-domain tools in full, the sub-domain verification SQL.
+- `.clinerules/memory-bank/workflows/mcp-icon-pass.md` — the decorate step of pass 3: the fixed
+  `ClassIcon` vocabulary, the filtered-model scope and SQL, the icon verification.
 - `.clinerules/memory-bank/technical/SCHEMA.md` — a new JPA field (such as `classification`) needs an
   `ALTER TABLE`; EclipseLink `create-tables` never ALTERs.
 - `docs/scratch_pad/MODEL_REVIEW_PLAN.md` — the live pass plan: scope, ordering, the per-pass policy

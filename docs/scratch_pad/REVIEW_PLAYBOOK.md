@@ -40,10 +40,12 @@ type, one kind of decision, verified before the next pass starts.
 
 Task signatures that route here (from the runbooks): *"review the N candidates / approve / reject"*,
 *"run the candidate review pipeline / Phase 1..4"*, *"populate / fill the sub-domain table"*,
-*"partition the domain"*, *"re-measure the UML model"*, *"generate the diagram(s) / one per sub-domain"*,
+*"partition the domain"*, *"set / assign the class icons"*, *"decorate the diagram"*,
+*"re-measure the UML model"*, *"generate the diagram(s) / one per sub-domain"*,
 *"ground a term against the ontologies"*, and anything touching `ReviewMcpTools`,
 `OntologyReviewMcpTools`, `SubDomainMcpTools`, `approveCandidate`, `rejectCandidate`,
-`nextCandidateForReview`, `rejectEmptyClasses`, `suggestSubDomains`, `ontologySearch`.
+`nextCandidateForReview`, `rejectEmptyClasses`, `suggestSubDomains`, `ontologySearch`,
+`assignIconToClass`, `listClassIcons`.
 
 ---
 
@@ -464,7 +466,14 @@ area each belongs to. Read the assembled model back:
 makes *"approved"* and *"in the model"* the same statement; run it **before** measuring, so the numbers
 count only classes the model actually contains.
 
-**Step 2 — render the diagrams.**  `DomainModels#listAll()` finds the model, then:
+**Step 2 — decorate: set the class icons** (`mcp-icon-pass.md`).  Give every class in the **filtered
+model** (`ModelContent#filteredClasses`, §2 of that runbook) a semantic icon, so a reader can tell a
+person from a document from an amount at a glance.  Read the fixed vocabulary with `listClassIcons()`,
+group the classes by shared meaning, then `assignIconToClass(ids, token, reason)` — **one call per
+group, a reason on every call**.  It is a step of assembly, not a review: it changes no diagram
+*membership* and no count, so it is idempotent and needs no readiness-review entry.
+
+**Step 3 — render the diagrams.**  `DomainModels#listAll()` finds the model, then:
 
 - `showUmlDiagrams(domainModel)` — **all of them at once**, one tab per sub-domain (labelled with the
   sub-domain name) plus the overview and the whole model: the way to *read* the model.  This is the only
@@ -491,7 +500,7 @@ All three are **review-aware**: only approved candidates are drawn, and only cla
 content or take part in a material relation.  The D3 model diagram seeds from the **approved** candidates
 only, so a model with zero approvals diagrams as empty and says so in the log instead of failing.
 
-**Step 3 — record the numbers** (classes, attribute lines, operation lines, edges, cardinalities) against
+**Step 4 — record the numbers** (classes, attribute lines, operation lines, edges, cardinalities) against
 `MODEL_UML_READINESS_REVIEW.md` §2, so the next pass measures a **delta** and not a fresh opinion.
 
 **Grounding** is the second half of the pass: check a candidate name against the reference vocabularies
@@ -708,6 +717,7 @@ the **source wins** and this file is the thing to fix. Likewise `TODO.md` is a *
 | `.clinerules/skills/review-and-assemble-model.md` | the **umbrella** — the three-pass view, when to run which pass, the decision vocabulary |
 | `.clinerules/memory-bank/workflows/mcp-review-pipeline.md` | **pass 1 wiring** — session driver, `decisions.tsv`, the `/mcp` 404 fix, per-pass verification SQL |
 | `.clinerules/memory-bank/workflows/mcp-subdomain-pass.md` | **pass 2 wiring** — the evidence chain, the eight `SubDomainMcpTools` |
+| `.clinerules/memory-bank/workflows/mcp-icon-pass.md` | **pass 3 decorate wiring** — the fixed `ClassIcon` vocabulary, the filtered-model scope + SQL, the icon verification |
 | the `identify-subdomains` skill | the **generic method** for partitioning a domain into sub-domains (not DoMoX-specific) |
 | `docs/scratch_pad/MODEL_REVIEW_PLAN.md` | the **review method** in narrative form (phases, decision policy, grounding) |
 | `docs/scratch_pad/UML_GAP_FIX_PLAN.md` | the **fix plan** the passes feed — FIX-3d, FIX-6a/b/c/e, FIX-7, §9 attribute vocabulary, §13.8 |
@@ -728,6 +738,8 @@ triggers it; the skill (`review-and-assemble-model`) remains the umbrella for th
       each sub-domain has a rationale; classifications are business-justified or left `UNCLASSIFIED`.
 - [ ] **Assembly (§4.6)** — `rejectEmptyClasses` has run, and no approved class is left without approved
       content or a material relation; the review and the model agree.
+- [ ] **Decorate (§6)** — every class of the filtered model carries a semantic icon
+      (`without_icon = 0` in `mcp-icon-pass.md` §5), each drawn from the fixed `ClassIcon` vocabulary.
 - [ ] **Diagrams (§6)** — the whole-model diagram, **one diagram per sub-domain**, and the sub-domain
       overview all render, and the overview shows **no `Unassigned` node**.
 - [ ] **Pass 3** — the assembled model re-measured against `MODEL_UML_READINESS_REVIEW.md` §2 and the

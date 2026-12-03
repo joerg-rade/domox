@@ -34,15 +34,17 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   trap) → `~/.clinerules/maven.md`
 - **Persistence / schema / JPA field migration** (TABLE_PER_CLASS trap, `create-tables.sql`,
   drift check) → `.clinerules/memory-bank/technical/SCHEMA.md`
-- **Candidate review → sub-domain partition → model assembly, and ontology grounding over MCP**
-  (approve/reject candidates, assign & classify sub-domains, ground a term against the Fuseki
-  vocabularies, re-measure the UML model) → the `review-and-assemble-model` skill
-  (`.clinerules/skills/review-and-assemble-model.md`) — it is the entry point and the map; open it
-  *before* touching the review tools, not mid-run. Its wiring detail:
+- **Candidate review → sub-domain partition → class icons → model assembly, and ontology grounding
+  over MCP** (approve/reject candidates, assign & classify sub-domains, set each class's semantic
+  icon, ground a term against the Fuseki vocabularies, re-measure the UML model) → the
+  `review-and-assemble-model` skill (`.clinerules/skills/review-and-assemble-model.md`) — it is the
+  entry point and the map; open it *before* touching the review tools, not mid-run. Its wiring detail:
   `.clinerules/memory-bank/workflows/mcp-review-pipeline.md` (pass 1 — session driver, decisions
-  pre-flight, the `/mcp` 404 fix, per-pass verification SQL) and
+  pre-flight, the `/mcp` 404 fix, per-pass verification SQL),
   `.clinerules/memory-bank/workflows/mcp-subdomain-pass.md` (pass 2 — the evidence chain, the eight
-  `SubDomainMcpTools`; generic method → the `identify-subdomains` skill). The **open Review-pipeline
+  `SubDomainMcpTools`; generic method → the `identify-subdomains` skill) and
+  `.clinerules/memory-bank/workflows/mcp-icon-pass.md` (pass 3 — the `ClassIcon` vocabulary, the
+  filtered-model scope and SQL). The **open Review-pipeline
   TODOs (TODO-01, 03–08) joined to the full per-pass method, policies, driver, SQL and source map** →
   `docs/scratch_pad/REVIEW_PLAYBOOK.md` — the consolidated one-file entry point; it is *derived*, so its
   §8 source map names what owns each fact.
