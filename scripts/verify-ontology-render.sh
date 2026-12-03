@@ -20,6 +20,7 @@ cd "$(dirname "$0")/.."      # repo root
 
 M2="${DOMOX_M2:-$HOME/.m2/repository}"
 RENDERER="domox-webapp/src/main/resources/org/apache/causeway/extensions/d3/wkt/integration/res/d3-integration.mjs"
+CSS="domox-webapp/src/main/resources/static/css/domox.css"
 DIR="domox-webapp/target/verify-ontology"
 
 # --- prerequisites (skip, never fail) ----------------------------------------
@@ -34,6 +35,7 @@ done
 [ -n "$BROWSER" ] || { echo "SKIP: no chromium/chrome binary found"; exit 0; }
 
 [ -f "$RENDERER" ] || { echo "ERROR: $RENDERER not found (run from the repo root)"; exit 2; }
+[ -f "$CSS" ] || { echo "ERROR: $CSS not found (run from the repo root)"; exit 2; }
 
 # The -sources / -tests / -javadoc classifiers must be excluded: `sort -V | tail -1` otherwise picks
 # one of those (they sort after the plain jar) and the fixture would silently lose d3.
@@ -49,8 +51,18 @@ rm -rf "$DIR"; mkdir -p "$DIR"
 unzip -p "$D3_JAR" 'META-INF/resources/webjars/d3/*/dist/d3.min.js' > "$DIR/d3.min.js"
 cp "$RENDERER" "$DIR/d3-integration.mjs"
 
+# The minimap's own box — where it sits and how it is layered — is CSS, not JS (the JS only sets its
+# size and draws into it), so the fixture must carry the real rule or the position assertions below
+# would measure an unstyled inline <svg>.  EXTRACTED from domox.css rather than copied, so the test
+# cannot drift from the rule it is checking; `verify-ui-render.sh` is what covers the rest of the sheet.
+sed -n '/^\.d3-birdseye {/,/^}/p' "$CSS" > "$DIR/birdseye.css"
+grep -q 'position: absolute' "$DIR/birdseye.css" \
+  || { echo "ERROR: could not extract the .d3-birdseye rule from $CSS"; exit 2; }
+
 cat > "$DIR/fixture.html" <<'HTML'
-<!DOCTYPE html><html><head><meta charset="utf-8"><title>ontology force render</title></head>
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>ontology force render</title>
+<link rel="stylesheet" href="birdseye.css">
+</head>
 <body>
 <div id="d3CanvasFixture" style="width:700px;height:500px"></div>
 <script>var jQuery = {};</script>

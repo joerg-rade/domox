@@ -143,6 +143,281 @@
         return Math.min(UML_LINK_W + (count - 1) * UML_OVERVIEW_LINK_STEP, UML_OVERVIEW_LINK_MAX);
     }
 
+    /** The bird's-eye minimap's own size, in CSS pixels — a thumbnail, not a second reading of the drawing. */
+    var BIRDSEYE_W = 180;
+    var BIRDSEYE_H = 120;
+
+    /** The minimap's inset from the container's top-left corner, in CSS pixels — it must match `left`/`top`
+     *  on `.d3-birdseye` in `static/css/domox.css`, which is where the box is actually placed. */
+    var BIRDSEYE_MARGIN = 8;
+
+    /** The gap left between the minimap's foot and the top of a legend drawn below it. */
+    var BIRDSEYE_LEGEND_GAP = 8;
+
+    /** The gap between the world's extent and the minimap's border. */
+    var BIRDSEYE_PAD = 4;
+
+    /** The minimap's palette — the viewport rectangle is its one warm accent, the marks the drawing's own blue. */
+    var BIRDSEYE_BG = '#ffffff';
+    var BIRDSEYE_BORDER = '#c9d4dd';
+    var BIRDSEYE_MARK = '#7fa8c9';
+    var BIRDSEYE_VIEW_STROKE = '#E8A33D';
+    var BIRDSEYE_VIEW_FILL = 'rgba(232,163,61,0.18)';
+
+    /**
+     * The extent of a set of boxes (`{x, y, w, h}`, top-left origin) in world units, padded a little.
+     *
+     * The minimap scales its world to this rectangle, so the *drawing* fills the thumbnail — not the
+     * payload's canvas, which may be much larger than the drawing and mostly empty.  A node-less payload
+     * yields a 1×1 box, so the scale is always a finite positive number.
+     */
+    function boundsOf(boxes) {
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        (boxes || []).forEach(function (b) {
+            if (!b || !isFinite(b.x) || !isFinite(b.y)) return;
+            minX = Math.min(minX, b.x);
+            minY = Math.min(minY, b.y);
+            maxX = Math.max(maxX, b.x + (b.w || 0));
+            maxY = Math.max(maxY, b.y + (b.h || 0));
+        });
+        if (!isFinite(minX)) return { minX: 0, minY: 0, maxX: 1, maxY: 1 };
+        var padX = (maxX - minX) * 0.03 + 1;
+        var padY = (maxY - minY) * 0.03 + 1;
+        return { minX: minX - padX, minY: minY - padY, maxX: maxX + padX, maxY: maxY + padY };
+    }
+
+    /**
+     * The top of a legend, in CSS pixels from the SVG's top-left corner: below the minimap when one is
+     * drawn, at the corner itself when it is not.
+     *
+     * Both are pinned to the left of the drawing, and the minimap is placed in CSS pixels while the
+     * legend is placed in user units — so a legend that must clear the minimap is given its top in
+     * pixels and multiplied by `k` (= `canvasWidth / availableWidth`) by the caller.  That `k` is exactly
+     * the factor the legend already scales its own sizes by, and the renderers fit the payload's `viewBox`
+     * to the container with `xMidYMid meet` such that one user unit maps to `1/k` pixels — so the legend
+     * lands at exactly `topPx` on screen whatever the model's canvas is.  A table cell draws no minimap
+     * (the panel there is the clipped list teaser), so its legend keeps the corner: `cornerPx` is the
+     * inset the legend had before the minimap moved there.
+     */
+    function legendTopPx(containerEl, cornerPx) {
+        if (containerEl && containerEl.closest && containerEl.closest('td')) return cornerPx;
+        return BIRDSEYE_MARGIN + BIRDSEYE_H + BIRDSEYE_LEGEND_GAP;
+    }
+
+    /**
+     * A bird's-eye minimap: the whole drawing in one small box, with a rectangle marking the part of it
+     * the main view is showing — so a reader who has zoomed into a corner can see where they are, and get
+     * back out, without hunting for the zoom-out gesture.
+     *
+     * It is a **separate `<svg>`** overlaid on the container rather than a group inside the main one.  The
+     * main SVG carries `d3.zoom` on its whole surface, so a minimap drawn inside it would be panned,
+     * zoomed and clipped along with the drawing; a sibling keeps its own fixed screen position and size,
+     * and a pointer that lands on the minimap never reaches the main zoom.
+     *
+     * The main view and the rectangle are kept in step through **one** source of truth — the main SVG's
+     * `d3.zoom` transform — and nothing is cached: {@link update} reads the transform (and the live
+     * `viewBox` for the view's size) and re-derives the rectangle, while dragging the rectangle writes the
+     * transform back through `zoom.transform`.  Because every path ends in `update()`, which only sets
+     * attributes and never feeds back into the transform, the two cannot oscillate — hence no
+     * "syncing" guard flag.
+     *
+     * @param containerEl the element the main SVG lives in; the minimap sits in its upper-left corner.
+     * @param mainSvg     the main `d3` selection — the one carrying the zoom behaviour.
+     * @param spec        `{ world, boxes, zoom, viewWidth, viewHeight }`:
+     *                    `world` is the coordinate frame the minimap shows (`{minX,minY,maxX,maxY}`);
+     *                    `boxes` the node marks in those coordinates — an array, or a **function** that
+     *                    returns one when the layout is still moving (a running force simulation); and
+     *                    `zoom` the main zoom behaviour (optional — without it the rectangle still tracks
+     *                    the view, but cannot be dragged or clicked to move it).
+     * @returns a handle `{ update, redraw, setWorld, remove }`.
+     */
+    function appendBirdseye(containerEl, mainSvg, spec) {
+        if (!containerEl || !mainSvg || !spec || !spec.world) return null;
+
+        var world = spec.world;
+        var scale = 1, offsetX = 0, offsetY = 0;
+
+        function mx(x) { return offsetX + (x - world.minX) * scale; }
+        function my(y) { return offsetY + (y - world.minY) * scale; }
+
+        // The container must be a positioning context for the absolutely-placed minimap.
+        if (typeof getComputedStyle === 'function'
+                && getComputedStyle(containerEl).position === 'static') {
+            containerEl.style.position = 'relative';
+        }
+
+        var mini = d3.select(containerEl).append('svg')
+            .attr('class', 'd3-birdseye')
+            .attr('width', BIRDSEYE_W)
+            .attr('height', BIRDSEYE_H)
+            .attr('viewBox', '0 0 ' + BIRDSEYE_W + ' ' + BIRDSEYE_H);
+
+        mini.append('rect')
+            .attr('class', 'd3-birdseye-bg')
+            .attr('x', 0).attr('y', 0)
+            .attr('width', BIRDSEYE_W).attr('height', BIRDSEYE_H)
+            .attr('rx', 3)
+            .attr('fill', BIRDSEYE_BG)
+            .attr('stroke', BIRDSEYE_BORDER)
+            .attr('stroke-width', 1);
+
+        var worldRect = mini.append('rect')
+            .attr('class', 'd3-birdseye-world')
+            .attr('fill', 'none')
+            .attr('stroke', BIRDSEYE_BORDER)
+            .attr('stroke-width', 1);
+
+        var marksLayer = mini.append('g').attr('class', 'd3-birdseye-marks');
+
+        var viewport = mini.append('rect')
+            .attr('class', 'd3-birdseye-viewport')
+            .attr('fill', BIRDSEYE_VIEW_FILL)
+            .attr('stroke', BIRDSEYE_VIEW_STROKE)
+            .attr('stroke-width', 1.5)
+            .attr('rx', 1.5);
+
+        // Fit the world to the minimap's inner box.  Kept in a function because the world frame can
+        // change (a container resize changes a canvas-sized world).
+        function fitWorld() {
+            var worldW = Math.max(1, world.maxX - world.minX);
+            var worldH = Math.max(1, world.maxY - world.minY);
+            var innerW = BIRDSEYE_W - BIRDSEYE_PAD * 2;
+            var innerH = BIRDSEYE_H - BIRDSEYE_PAD * 2;
+            scale = Math.min(innerW / worldW, innerH / worldH);
+            offsetX = BIRDSEYE_PAD + (innerW - worldW * scale) / 2;
+            offsetY = BIRDSEYE_PAD + (innerH - worldH * scale) / 2;
+            worldRect
+                .attr('x', mx(world.minX)).attr('y', my(world.minY))
+                .attr('width', worldW * scale).attr('height', worldH * scale);
+        }
+
+        // The node marks, read afresh on each draw so a running simulation's moving boxes are followed
+        // (`spec.boxes` is a function for exactly that case).
+        function currentBoxes() {
+            var b = (typeof spec.boxes === 'function') ? spec.boxes() : spec.boxes;
+            return b || [];
+        }
+
+        function drawMarks() {
+            marksLayer.selectAll('rect')
+                .data(currentBoxes())
+                .join('rect')
+                .attr('x', function (d) { return mx(d.x); })
+                .attr('y', function (d) { return my(d.y); })
+                .attr('width', function (d) { return Math.max(1, (d.w || 1) * scale); })
+                .attr('height', function (d) { return Math.max(1, (d.h || 1) * scale); })
+                .attr('fill', function (d) { return d.fill || BIRDSEYE_MARK; })
+                .attr('rx', 0.5);
+        }
+
+        // The main view's own size in world units — read from the live `viewBox`, because the renderers
+        // rewrite it on resize and a cached value would then place the rectangle wrongly.
+        function viewSize() {
+            var vb = mainSvg.attr('viewBox');
+            if (vb) {
+                var parts = vb.split(/[\s,]+/).map(Number);
+                if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+                    return { w: parts[2], h: parts[3] };
+                }
+            }
+            return {
+                w: spec.viewWidth || (world.maxX - world.minX),
+                h: spec.viewHeight || (world.maxY - world.minY)
+            };
+        }
+
+        function currentTransform() {
+            if (spec.zoom) {
+                var t = d3.zoomTransform(mainSvg.node());
+                if (t && isFinite(t.k) && t.k > 0) return t;
+            }
+            return d3.zoomIdentity;
+        }
+
+        // Place the rectangle where the main view is looking, clamped to the world so a view panned past
+        // the drawing shows a rectangle flush with the edge rather than one floating outside the box.
+        function updateViewport() {
+            var view = viewSize();
+            var t = currentTransform();
+            var x0 = (-t.x) / t.k;
+            var y0 = (-t.y) / t.k;
+            var x1 = x0 + view.w / t.k;
+            var y1 = y0 + view.h / t.k;
+
+            var cx0 = Math.max(world.minX, Math.min(world.maxX, x0));
+            var cy0 = Math.max(world.minY, Math.min(world.maxY, y0));
+            var cx1 = Math.max(world.minX, Math.min(world.maxX, x1));
+            var cy1 = Math.max(world.minY, Math.min(world.maxY, y1));
+
+            viewport
+                .attr('x', mx(cx0))
+                .attr('y', my(cy0))
+                .attr('width', Math.max(2, (cx1 - cx0) * scale))
+                .attr('height', Math.max(2, (cy1 - cy0) * scale));
+        }
+
+        // Centre the main view on a world point, keeping its current zoom level.
+        function centerOn(worldX, worldY) {
+            if (!spec.zoom) return;
+            var view = viewSize();
+            var t = currentTransform();
+            mainSvg.call(spec.zoom.transform, d3.zoomIdentity
+                .translate(view.w / 2 - worldX * t.k, view.h / 2 - worldY * t.k)
+                .scale(t.k));
+        }
+
+        if (spec.zoom) {
+            var grab = null;
+            viewport
+                .style('cursor', 'move')
+                .call(d3.drag()
+                    .on('start', function () {
+                        // Where in the view the grabbed point sits, so the rectangle does not jump when
+                        // the drag begins.
+                        var view = viewSize();
+                        var t = currentTransform();
+                        grab = {
+                            dx: (view.w / t.k) / 2 - (-t.x) / t.k,
+                            dy: (view.h / t.k) / 2 - (-t.y) / t.k
+                        };
+                    })
+                    .on('drag', function (event) {
+                        if (!grab) return;
+                        centerOn(world.minX + (event.x - offsetX) / scale + grab.dx,
+                                 world.minY + (event.y - offsetY) / scale + grab.dy);
+                    })
+                    .on('end', function () { grab = null; }));
+
+            // A click on the minimap's background (anywhere but the rectangle) jumps the view there.
+            mini.on('click', function (event) {
+                if (event.target === viewport.node()) return;
+                var p = d3.pointer(event, mini.node());
+                centerOn(world.minX + (p[0] - offsetX) / scale,
+                         world.minY + (p[1] - offsetY) / scale);
+            });
+        }
+
+        fitWorld();
+        drawMarks();
+        updateViewport();
+
+        return {
+            /** Re-derive the viewport rectangle from the main view's current transform. */
+            update: updateViewport,
+            /** Re-read the node marks — for a layout that is still moving. */
+            redraw: function () { drawMarks(); updateViewport(); },
+            /** Change the world frame (a container resize moves a canvas-sized world). */
+            setWorld: function (next) {
+                if (!next) return;
+                world = next;
+                fitWorld();
+                drawMarks();
+                updateViewport();
+            },
+            remove: function () { mini.remove(); }
+        };
+    }
+
     /**
      * Draws a UML class diagram from the geometry the model itself stores.
      *
@@ -246,15 +521,31 @@
                 }
             });
 
-        // ---- the legend, pinned to the top-left corner ----
-        appendUmlLegend(svg, data, cw, available);
+        // ---- the legend, pinned to the left of the drawing, under the minimap ----
+        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 12));
 
         // ---- zoom & pan: the drawing is static, the view need not be ----
+        var zoomBehavior = null;
         if (config.enableZoom !== false) {
-            svg.call(d3.zoom().scaleExtent([0.2, 8]).on('zoom', function (event) {
+            zoomBehavior = d3.zoom().scaleExtent([0.2, 8]).on('zoom', function (event) {
                 layer.attr('transform', event.transform);
-            }));
+                if (birdseye) birdseye.update();
+            });
+            svg.call(zoomBehavior);
         }
+
+        // ---- the bird's-eye minimap: the whole drawing, and which part of it is on screen ----
+        // A static payload has no simulation, so the marks are read once.  The world is the extent of the
+        // boxes, so the thumbnail is filled by the drawing rather than by the payload's mostly-empty canvas.
+        var birdseye = appendBirdseye(containerEl, svg, {
+            world: boundsOf(data.nodes || []),
+            boxes: (data.nodes || []).map(function (d) {
+                return { x: d.x, y: d.y, w: d.w, h: d.h, fill: '#3498DB' };
+            }),
+            zoom: zoomBehavior,
+            viewWidth: cw,
+            viewHeight: ch
+        });
     }
 
     /**
@@ -536,6 +827,9 @@
                     .attr('y', (ends.from.y + ends.to.y) / 2 - 4);
             });
             box.attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ')'; });
+            // A running simulation moves the boxes, so the minimap's marks follow them (it is created
+            // below, after the first `ticked()`; until then this is a no-op).
+            if (birdseye) birdseye.redraw();
         }
         // The simulation was ticked to completion *before* anything was drawn, so it needs no tick
         // listener until a drag restarts it — and then it needs one, or the box under the pointer would
@@ -563,14 +857,34 @@
                 }));
         }
 
-        // ---- the legend, pinned to the top-left corner ---- (it now lists the archetypes too)
-        appendUmlLegend(svg, data, cw, available);
+        // ---- the legend, pinned to the left of the drawing, under the minimap ---- (it now lists the archetypes too)
+        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 12));
 
+        var zoomBehavior = null;
         if (config.enableZoom !== false) {
-            svg.call(d3.zoom().scaleExtent([0.2, 8]).on('zoom', function (event) {
+            zoomBehavior = d3.zoom().scaleExtent([0.2, 8]).on('zoom', function (event) {
                 layer.attr('transform', event.transform);
-            }));
+                if (birdseye) birdseye.update();
+            });
+            svg.call(zoomBehavior);
         }
+
+        // ---- the bird's-eye minimap: the settled layout, so the whole diagram is reachable ------------
+        // The world is the extent of the boxes, read once the simulation has settled; the marks are read
+        // through a function so a later drag (which restarts the simulation, and thus `ticked()`) keeps
+        // them in step with the boxes.
+        var birdseye = appendBirdseye(containerEl, svg, {
+            world: boundsOf(data.nodes || []),
+            boxes: function () {
+                return nodes.map(function (d) {
+                    return { x: d.x - d.w / 2, y: d.y - d.h / 2, w: d.w, h: d.h,
+                             fill: d.superclass ? '#000000' : '#3498DB' };
+                });
+            },
+            zoom: zoomBehavior,
+            viewWidth: cw,
+            viewHeight: ch
+        });
         svg.attr('data-uml-settled', 'true');
     }
 
@@ -1177,7 +1491,7 @@
     }
 
     /**
-     * The legend, pinned to the top-left corner: which line is which.
+     * The legend, pinned to the left of the drawing, under the minimap: which line is which.
      *
      * Appended to the SVG rather than to the zoomed layer, so panning and zooming leave it in place.
      * Every size is multiplied by `canvasWidth / availableWidth` — the inverse of the fit that maps the
@@ -1186,8 +1500,11 @@
      *
      * A row prints its **label** and nothing else: the explanation the payload carries for it is the
      * row's tooltip (`<title>`), so the legend reads as a key rather than as a paragraph of prose.
+     *
+     * @param topPx the legend's top in CSS pixels (see {@link legendTopPx}); the minimap owns the corner
+     *              itself, so a legend drawn under one starts below it.  Defaults to the old corner inset.
      */
-    function appendUmlLegend(svg, data, canvasWidth, availableWidth) {
+    function appendUmlLegend(svg, data, canvasWidth, availableWidth, topPx) {
         var linkKinds = {};
         (data.links || []).forEach(function (l) { linkKinds[l.kind] = true; });
 
@@ -1214,7 +1531,7 @@
 
         var legend = svg.append('g')
             .attr('class', 'uml-legend')
-            .attr('transform', 'translate(' + 12 * k + ',' + 12 * k + ')');
+            .attr('transform', 'translate(' + 12 * k + ',' + (topPx || 12) * k + ')');
 
         var box = legend.append('rect')
             .attr('width', boxWidth)
@@ -1500,16 +1817,20 @@
                         return getGroupCenter(d.group).y;
                     }).strength(distStrength));
                     simulation.alpha(0.5).restart();
+                    // The minimap's world is the canvas frame, so a resize moves it too.
+                    if (birdseye) birdseye.setWorld({ minX: 0, minY: 0, maxX: width, maxY: height });
                 }
             });
 
             // Zoom behaviour (applied to the container)
             var g = svg.append('g');
+            var zoom = null;
             if (enableZoom) {
-                var zoom = d3.zoom()
+                zoom = d3.zoom()
                     .scaleExtent([0.1, 10])
                     .on('zoom', function (event) {
                         g.attr('transform', event.transform);
+                        if (birdseye) birdseye.update();
                     });
                 svg.call(zoom);
             }
@@ -1655,6 +1976,11 @@
                 d3.select(this).select('text').attr('transform', 'translate(0,' + shift.toFixed(1) + ')');
                 var w = bbox.width + pad * 2;
                 var h = bbox.height + pad * 2;
+                // Remember the fitted size on the datum: the minimap draws each node as a box and reads
+                // this through a function (the layout is still moving), so it must not re-measure the DOM
+                // on every tick.
+                d._bw = w;
+                d._bh = h;
                 d3.select(this).select('rect')
                     .attr('width', w)
                     .attr('height', h)
@@ -1752,16 +2078,19 @@
                 node.call(drag);
             }
 
-            // ---- Legend ----
+            // ---- Legend ---- (under the minimap: the minimap owns the top-left corner)
             if (legend.length > 0) {
                 // Legend layout:
                 //   title baseline at y=18
                 //   rowY = 35 + i*28  (first swatch top at y=35, pitch 28)
                 //   swatch height = 14 → last swatch bottom = 21 + 28n
                 //   bottom padding = 10 → box height = 31 + 28n
+                // This canvas is the container's own size (the viewBox is `0 0 width height` in CSS
+                // pixels), so a user unit is a pixel here and the inset needs no `k` — hence the plain
+                // `legendTopPx(containerEl, 20)`.
                 var legendGroup = svg.append('g')
                     .attr('class', 'd3-legend')
-                    .attr('transform', 'translate(20, 20)');
+                    .attr('transform', 'translate(20, ' + legendTopPx(containerEl, 20) + ')');
                 // Compute the widest row text to size the background box.  A row is its label: the
                 // explanation rides as the row's tooltip (below), so a long description can no longer
                 // stretch the legend across the canvas.
@@ -1815,10 +2144,45 @@
                 node.attr('transform', function (d) {
                     return 'translate(' + d.x + ',' + d.y + ')';
                 });
+
+                // A live simulation moves the nodes, so the minimap's marks follow them.
+                if (birdseye) birdseye.redraw();
             });
 
             // Store the simulation for cleanup (on the DOM element)
             containerEl._d3Simulation = simulation;
+
+            // ---- the bird's-eye minimap ---------------------------------------------------------
+            // The world frame is the CANVAS, not the drawing's bounding box.  This layout is a *live*
+            // force simulation — unlike the assembled UML diagram, which is run to completion before
+            // anything is drawn — so a bbox-derived frame would be measured against the initial
+            // phyllotaxis spiral and then rescale the thumbnail on every tick.  The canvas frame is the
+            // frame the `viewBox` already shows, so it is stable, and the rectangle reads as "the part of
+            // the canvas on screen".  The marks are read through a function so the moving nodes are
+            // followed, and each node's fitted size is the one its rectangle was given above.
+            //
+            // Skipped inside a table cell: there the panel is the list-view teaser (clipped to a few rem),
+            // and the hover popup reuses that same clipped panel — a minimap in either would be a clipped
+            // fragment.  `closest('td')` is the one reliable tell for "this drawing is a miniature".
+            var birdseye = (containerEl.closest && containerEl.closest('td')) ? null
+                : appendBirdseye(containerEl, svg, {
+                    world: { minX: 0, minY: 0, maxX: width, maxY: height },
+                    boxes: function () {
+                        return nodes.map(function (d) {
+                            var bw = d._bw || 0, bh = d._bh || 0;
+                            return {
+                                x: (d.x || 0) - bw / 2,
+                                y: (d.y || 0) - bh / 2,
+                                w: bw,
+                                h: bh,
+                                fill: d.color || BIRDSEYE_MARK
+                            };
+                        });
+                    },
+                    zoom: zoom,
+                    viewWidth: width,
+                    viewHeight: height
+                });
         },
 
         destroy: function (canvasId) {

@@ -71,7 +71,33 @@ const MEASURE = `(() => {
     }),
     // The legend: a row prints its label; the explanation the payload carries for it is the row's tooltip.
     legendTexts: Array.from(svg.querySelectorAll('g.d3-legend text')).map(t => t.textContent),
-    legendTitles: Array.from(svg.querySelectorAll('g.d3-legend title')).map(t => t.textContent)
+    legendTitles: Array.from(svg.querySelectorAll('g.d3-legend title')).map(t => t.textContent),
+    // The bird's-eye minimap: a SEPARATE <svg> overlaid on the container (a group inside the main
+    // SVG would be panned, zoomed and clipped along with the drawing).
+    birdseye: (() => {
+      const container = document.getElementById('d3CanvasFixture');
+      const mini = container.querySelector('svg.d3-birdseye');
+      if (!mini) return { present: false };
+      const vp = mini.querySelector('rect.d3-birdseye-viewport');
+      const rel = (el) => {
+        const r = el.getBoundingClientRect();
+        const c = container.getBoundingClientRect();
+        return { left: Math.round(r.left - c.left), top: Math.round(r.top - c.top),
+                 right: Math.round(r.right - c.left), bottom: Math.round(r.bottom - c.top) };
+      };
+      const legendG = svg.querySelector('g.d3-legend');
+      return {
+        present: true,
+        sibling: mini.parentElement === container && mini !== svg && !svg.contains(mini),
+        marks: mini.querySelectorAll('g.d3-birdseye-marks > rect').length,
+        hasWorld: !!mini.querySelector('rect.d3-birdseye-world'),
+        viewport: vp ? { w: Math.round(+vp.getAttribute('width')), h: Math.round(+vp.getAttribute('height')) } : null,
+        // Where the box and the legend land, relative to the container: the minimap owns the top-left
+        // corner and the legend is drawn in the SVG below it, so the two must not overlap.
+        box: rel(mini),
+        legendBox: legendG ? rel(legendG) : null
+      };
+    })()
   });
 })()`;
 
@@ -134,9 +160,81 @@ check('each legend row keeps its explanation, as the row\'s tooltip',
     JSON.stringify(m.legendTitles) === JSON.stringify(['a concept', 'an instance']),
     JSON.stringify(m.legendTitles));
 
+// The bird's-eye minimap.  It is a sibling <svg> on the container (so the drawing's pan/zoom and
+// clipping do not touch it), it draws one mark per node, and it has a viewport rectangle that tracks
+// the main view.  The main SVG's d3.zoom transform is the single source of truth for both.
+check('the minimap is drawn as a sibling svg, not inside the drawing',
+    !!m.birdseye && m.birdseye.present && m.birdseye.sibling, JSON.stringify(m.birdseye));
+check('the minimap draws one mark per node', !!m.birdseye && m.birdseye.marks === 3,
+    m.birdseye ? String(m.birdseye.marks) : 'no minimap');
+check('the minimap draws its world frame and a viewport rectangle',
+    !!m.birdseye && m.birdseye.hasWorld && !!m.birdseye.viewport,
+    m.birdseye ? JSON.stringify(m.birdseye.viewport) : 'no minimap');
+
+// The minimap owns the container's TOP-LEFT corner, and the legend — which used to have that corner to
+// itself — is drawn in the SVG below it.  A regression here is invisible in the payload (both are still
+// drawn) but the thumbnail would sit on top of the legend's first rows, so assert the geometry: the box
+// at the corner, and its foot clear of the legend's head.
+const mb = m.birdseye && m.birdseye.box;
+const lb = m.birdseye && m.birdseye.legendBox;
+check('the minimap sits in the container\'s top-left corner',
+    !!mb && mb.left >= 6 && mb.left <= 10 && mb.top >= 6 && mb.top <= 10, JSON.stringify(mb));
+check('the legend is drawn below the minimap, clear of it',
+    !!mb && !!lb && lb.top >= mb.bottom,
+    `minimap bottom=${mb && mb.bottom} legend top=${lb && lb.top}`);
+
+// Zoom the main view and confirm the viewport rectangle shrinks.  Both are driven by the same
+// transform, so a wheel on the drawing must move the thumbnail's rectangle — they cannot disagree.
+const beforeW = m.birdseye && m.birdseye.viewport ? m.birdseye.viewport.w : -1;
+await send('Runtime.evaluate', {
+    expression: `(() => {
+      const svg = document.querySelector('#d3CanvasFixture svg');
+      const r = svg.getBoundingClientRect();
+      svg.dispatchEvent(new WheelEvent('wheel', {
+        deltaY: -240, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+        bubbles: true, cancelable: true
+      }));
+    })()`
+});
+await sleep(300);
+const after = await send('Runtime.evaluate', {
+    expression: `(() => {
+      const vp = document.querySelector('#d3CanvasFixture svg.d3-birdseye rect.d3-birdseye-viewport');
+      return vp ? Math.round(+vp.getAttribute('width')) : -1;
+    })()`, returnByValue: true
+});
+const zoomedW = after.result.value;
+check('zooming the main view shrinks the minimap viewport rectangle (one shared transform)',
+    beforeW > 0 && zoomedW > 0 && zoomedW < beforeW, `before=${beforeW} after=${zoomedW}`);
+
+// The minimap is skipped inside a table cell: there the panel is the list-view teaser (clipped to a
+// few rem), and the hover popup reuses that same clipped panel.
+await send('Runtime.evaluate', {
+    expression: `(() => {
+      const table = document.createElement('table');
+      const cell = table.insertRow().insertCell();
+      const div = document.createElement('div');
+      div.id = 'tdFixture';
+      div.style.width = '700px'; div.style.height = '500px';
+      cell.appendChild(div);
+      document.body.appendChild(table);
+      WicketStuff.D3.init({ canvasId: 'tdFixture', graphData: JSON.stringify(PAYLOAD), enableZoom: true });
+    })()`
+});
+await sleep(1500);
+const td = await send('Runtime.evaluate', {
+    expression: `(() => {
+      const c = document.getElementById('tdFixture');
+      return JSON.stringify({ hasSvg: !!c.querySelector('svg'), hasMinimap: !!c.querySelector('svg.d3-birdseye') });
+    })()`, returnByValue: true
+});
+const tdm = JSON.parse(td.result.value);
+check('the minimap is skipped inside a table cell (the clipped list teaser)',
+    tdm.hasSvg && !tdm.hasMinimap, JSON.stringify(tdm));
+
 if (failures.length) {
     console.error(`\nONTOLOGY RENDER CHECK FAILED (${failures.length}): ${failures.join('; ')}`);
     process.exit(1);
 }
-console.log('OK: the ontology renderer draws the node label with its source ontology on the fourth line.');
+console.log('OK: the ontology renderer draws the node label with its source ontology on the fourth line, and the bird\'s-eye minimap sits in the top-left corner above the legend and tracks the view.');
 process.exit(0);
