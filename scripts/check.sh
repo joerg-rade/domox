@@ -3,9 +3,9 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 13 steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–10: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
-#   bash scripts/check.sh --quick    # the eight instant, Maven-free steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + doc drift (what the pre-commit hook runs)
+#   bash scripts/check.sh            # all 14 steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–11: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh --quick    # the nine instant, Maven-free steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
 # schema-drift guardrail applies. Steps that cannot run right now (e.g. the domox-db container
@@ -156,6 +156,30 @@ if command -v python3 >/dev/null 2>&1; then
 else
   skip "python3 not available — the mermaid guardrail can't run"
 fi
+
+# --- ClassIcon glyphs vs the shipped font (instant, Maven-free) ---------------------
+# `ClassIcon` stores each icon as a LITERAL codepoint ('\uf508'), hand-read out of the webjar's
+# `fontawesome.css`.  Nothing links the two, so a typo'd or stale codepoint compiles, `ClassIconTest`
+# (which only checks shape — unique name, PUA range, non-blank meaning) stays green, and the diagram
+# draws a TOFU BOX with every other check passing.  `scripts/fa-icons.py` reads the name->codepoint
+# map straight out of the bundled webjar and diffs `ClassIcon` against it.  See
+# .clinerules/memory-bank/technical/FONTAWESOME.md.
+step "ClassIcon glyphs (codepoints match the shipped font)"
+if command -v python3 >/dev/null 2>&1; then
+  if FAOUT=$(python3 scripts/fa-icons.py --verify 2>&1); then
+    printf '%s\n' "$FAOUT" | sed 's/^/    /'
+    ok "every ClassIcon codepoint is defined by the shipped font"
+  elif [ $? -eq 2 ]; then
+    printf '%s\n' "$FAOUT" | sed 's/^/    /'
+    skip "no font-awesome webjar in ~/.m2 (build the webapp once) — codepoints not checked"
+  else
+    printf '%s\n' "$FAOUT" | sed 's/^/    /'
+    bad "a ClassIcon codepoint would render as a tofu box (see FAIL lines above)"
+  fi
+else
+  skip "python3 not available — the class-icon guardrail can't run"
+fi
+
 
 
 # --- Doc drift (a symbol this change retired, still described in the steering docs) ----------------

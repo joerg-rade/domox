@@ -169,3 +169,17 @@ jobs:
           mvn -B test -pl domox-webapp -am \
             -Dtest=ValidateDomainModelIntegTest,ReviewMcpToolsIntegTest,DeleteCorpusIntegTest,DeleteModelIntegTest,Smoke_IntegTest,HexagonalPortWiringIntegTest,CorpusOntologyDiagramIntegTest,OntologyDiagramIntegTest,ContextEvidenceIntegTest,StaleComponentRecoveryListenerTest,StaleComponentRecoveryEndToEndTest \
             -Dsurefire.failIfNoSpecifiedTests=false
+
+      # `ClassIcon` stores each icon as a LITERAL codepoint ('\uf508') hand-read out of the webjar's
+      # `fontawesome.css`, and `ClassIconTest` only checks its SHAPE (unique name, PUA range, a
+      # non-blank meaning) — so a typo'd or stale codepoint compiles, every test passes, and the
+      # diagram draws a TOFU BOX with check.sh reporting ALL CHECKS PASSED.  `scripts/fa-icons.py
+      # --verify` reads the name->codepoint map straight out of the bundled webjar and diffs every
+      # `ClassIcon` constant against it.
+      # It belongs in THIS job, not the `test` job: font-awesome is declared in NO pom (it arrives
+      # transitively via causeway-viewer-commons-model), so only the webapp build here is certain to
+      # have put the webjar into ~/.m2 — in the `test` job (domain + adapter only) it would find
+      # nothing and skip.  A skip here (exit 2) therefore means the webapp build did not resolve the
+      # webjar, which is itself worth failing on.
+      - name: ClassIcon glyphs match the shipped FontAwesome font
+        run: python3 scripts/fa-icons.py --verify

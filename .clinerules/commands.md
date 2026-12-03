@@ -185,8 +185,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   (`search_symbol`, then `analyze_calls` for who-calls-what — the IDE's call hierarchy, not text search).
   `grep -rn` + `find` still work, but a session that used 31 greps and 11 finds and **zero**
   `search_codebase` calls spent more turns on locating code than it needed to. Keep the pattern
-  **selective**: a bare punctuation char or a common word fills the ~48 KB cap and answers nothing (anchor
-  it — `\bLegend\b`, or two alternatives), and for who-calls-what go straight to `search_symbol` →
+  **selective**: a bare punctuation char or a common word fills the ~48 KB cap and answers nothing — the
+  worst measured offender is the unanchored `Node` (**101.6 KB**, the 2026-12-03 session's single largest
+  result: it matches `ClassDiagram.kt`, the D3 client *and* the Jena adapter), and `class` is the same trap;
+  anchor it instead (`\bLegend\b`, or two alternatives), and for who-calls-what go straight to `search_symbol` →
   `analyze_calls`, which return locations rather than file bodies.
 - **Re-reading a file you have already read or edited → read the *region*, not the whole file.** The
   hot files of a task family are the large ones, and that is where the whole-file default costs most:
@@ -201,6 +203,15 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   assembling it from memory.
 - **IDE (JetBrains) MCP tools** → always pass `projectPath=/home/jrade/projects/domox`, otherwise they
   fail with "Unable to determine the target project".
+  **Compile and lint with the IDE, not Maven.** `mvn test-compile` was run **15×** in the 2026-12-03
+  session — one error failed three times before it was understood — while `build_project`,
+  `get_file_problems` and `lint_files` were called **zero** times. A live check confirmed
+  `get_file_problems` returns the *same* error class in **one** call, for a fraction of the cost.
+  Reach for them in this order: `lint_files` (several files at once, after an edit),
+  `get_file_problems` (one file), `build_project` (only when the whole reactor is the question). Keep
+  `mvn` for when a *build* fact is the point (a missing dependency, an install/reactor problem) — not
+  for "did my edit compile".
+  **`air_set_session_title` always fails here** (there is no Air session) — one attempt, then move on.
 - **Coding standards (review)** → `CODING_STANDARDS.md` (repo root), esp. the
   no-`@Data`-on-entities rule and injected-service accessor suppression.
 - **What is open, and what was decided** → `TODO.md` (the **open** work, ranked, with a suggested order)
@@ -228,19 +239,19 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 13 steps (schema drift, layout XML, script
-syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, doc drift, enforcer rules by
+Quick checks after a change: run `bash scripts/check.sh` — all 14 steps (schema drift, layout XML, script
+syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift, enforcer rules by
 execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, four
 headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). That is what
 CI runs in `.github/workflows/ci.yml` plus two local-only steps (schema drift, doc drift). Two cheaper tiers:
-`bash scripts/check.sh --units` — steps 1–10, the iteration gate: no browser, no running instance, no
-container, ~1 min; and `bash scripts/check.sh --quick` — the eight instant, Maven-free steps (drift, layout
-XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, doc drift), which is
+`bash scripts/check.sh --units` — steps 1–11, the iteration gate: no browser, no running instance, no
+container, ~1 min; and `bash scripts/check.sh --quick` — the nine instant, Maven-free steps (drift, layout
+XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift), which is
 what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
 step is one edit — this sentence's count is the only prose to update. The instance-facing steps (the four
 renders, the webjar probe) hit **whatever answers on :8080**: a stale build passes them, so restart
 (`bash scripts/run-app.sh`) if the app itself changed. And skip `--units` if a full run is coming anyway —
-it repeats steps 1–10.
+it repeats steps 1–11.
 
 # Shell Execution Formatting Rules
 
@@ -290,7 +301,7 @@ You are pre-approved to run the following commands automatically when needed:
 - 'which', 'find', 'ls', 'pwd', 'cat', 'echo', 'grep', 'tail', 'head', 'less', 'more', 'cp', 'mv', 'mkdir', 'rmdir'
 
 ### Chained patterns:
-Any command whose first whitespace-delimited token is one of the exact commands above is pre-approved, whether standalone or chained with `&&`, `||`, `;`, `|`, and/or `2>&1`. Piping through `grep`, `sed`, `tail`, `head` for **filtering the output of another command** is included. To read a file, or a line range of one, use `read_files` with `start_line`/`end_line` — not `sed -n 'a,bp' <file>` (see the region-read pointer under *Finding code*). Additional arguments and flags may follow.
+Any command whose first whitespace-delimited token is one of the exact commands above is pre-approved, whether standalone or chained with `&&`, `||`, `;`, `|`, and/or `2>&1`. Piping through `grep`, `sed`, `tail`, `head` for **filtering the output of another command** is included. To read a file, or a line range of one, use `read_files` with `start_line`/`end_line` — not `sed -n 'a,bp' <file>` (see the region-read pointer under *Finding code*). Additional arguments and flags may follow. **A batch is not an exception**: `run_commands` takes many commands at once, so a `sed -n 'a,bp' <file>` looks "free" beside the commands you were already sending — but **28** of them appeared in the 2026-12-03 session *with* the rule above already in place, and `read_files` takes several files *and* several ranges in a single call, so it is not the slower path.
 
 ### Examples of pre-approved commands (all variants):
 - source "$HOME/.sdkman/bin/sdkman-init.sh" && mvn compile -pl domox-domain -q 2>&1
