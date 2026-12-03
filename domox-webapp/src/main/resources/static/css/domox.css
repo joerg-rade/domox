@@ -155,14 +155,16 @@ td[class*="-diagram"]:hover .d3GraphPanel svg,
       The JS skips the minimap inside a table cell — there the panel is the clipped list teaser — so
       this only ever styles the full-size, object-page diagram; in a cell the legend keeps the corner.
       Its inner colours (background, marks, viewport rectangle) come from the payload; this rule is
-      only the box chrome, the position and the layering. */
+      only the position and the layering.
+      It is flush with the container's top-left corner (no inset) and carries NO chrome of its own —
+      no shadow, no rounded corner, no border.  It sits inside the canvas' own frame, and a box
+      around it read as a second frame nested in the first; the payload's viewport rectangle is the
+      only frame the minimap draws. */
 .d3-birdseye {
     position: absolute;
-    left: 8px;
-    top: 8px;
+    left: 0;
+    top: 0;
     z-index: 5;
-    border-radius: 4px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, .2);
 }
 
 /* ---------------------------------------------------------------------------

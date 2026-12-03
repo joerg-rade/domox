@@ -171,17 +171,22 @@ check('the minimap draws its world frame and a viewport rectangle',
     !!m.birdseye && m.birdseye.hasWorld && !!m.birdseye.viewport,
     m.birdseye ? JSON.stringify(m.birdseye.viewport) : 'no minimap');
 
-// The minimap owns the container's TOP-LEFT corner, and the legend — which used to have that corner to
-// itself — is drawn in the SVG below it.  A regression here is invisible in the payload (both are still
-// drawn) but the thumbnail would sit on top of the legend's first rows, so assert the geometry: the box
-// at the corner, and its foot clear of the legend's head.
+// The minimap is FLUSH with the container's top-left corner (no inset, no chrome of its own — a box
+// around it read as a second frame nested in the canvas' own), and the legend — which used to have that
+// corner to itself — is drawn in the SVG below it and flush with the same left edge.  A regression here
+// is invisible in the payload (both are still drawn) but the thumbnail would float inside the canvas'
+// frame again, so assert the geometry: the box at the corner, its foot clear of the legend's head, and
+// the two lining up down the left edge.
 const mb = m.birdseye && m.birdseye.box;
 const lb = m.birdseye && m.birdseye.legendBox;
-check('the minimap sits in the container\'s top-left corner',
-    !!mb && mb.left >= 6 && mb.left <= 10 && mb.top >= 6 && mb.top <= 10, JSON.stringify(mb));
+check('the minimap sits flush in the container\'s top-left corner',
+    !!mb && mb.left >= 0 && mb.left <= 1 && mb.top >= 0 && mb.top <= 1, JSON.stringify(mb));
 check('the legend is drawn below the minimap, clear of it',
     !!mb && !!lb && lb.top >= mb.bottom,
     `minimap bottom=${mb && mb.bottom} legend top=${lb && lb.top}`);
+check('the legend and the minimap both hug the canvas\' left edge',
+    !!mb && !!lb && mb.left <= 2 && lb.left <= 2,
+    `minimap left=${mb && mb.left} legend left=${lb && lb.left}`);
 
 // Zoom the main view and confirm the viewport rectangle shrinks.  Both are driven by the same
 // transform, so a wheel on the drawing must move the thumbnail's rectangle — they cannot disagree.
@@ -236,5 +241,5 @@ if (failures.length) {
     console.error(`\nONTOLOGY RENDER CHECK FAILED (${failures.length}): ${failures.join('; ')}`);
     process.exit(1);
 }
-console.log('OK: the ontology renderer draws the node label with its source ontology on the fourth line, and the bird\'s-eye minimap sits in the top-left corner above the legend and tracks the view.');
+console.log('OK: the ontology renderer draws the node label with its source ontology on the fourth line, and the bird\'s-eye minimap sits flush in the top-left corner with the legend hugging the same edge below it, and tracks the view.');
 process.exit(0);

@@ -176,14 +176,17 @@
     var BIRDSEYE_H = 120;
 
     /** The minimap's inset from the container's top-left corner, in CSS pixels — it must match `left`/`top`
-     *  on `.d3-birdseye` in `static/css/domox.css`, which is where the box is actually placed. */
-    var BIRDSEYE_MARGIN = 8;
+     *  on `.d3-birdseye` in `static/css/domox.css`, which is where the box is actually placed.  Zero: the
+     *  minimap is flush with the corner, so it reads as part of the canvas rather than as a box nested in
+     *  the canvas' own frame. */
+    var BIRDSEYE_MARGIN = 0;
 
     /** The gap left between the minimap's foot and the top of a legend drawn below it. */
-    var BIRDSEYE_LEGEND_GAP = 8;
+    var BIRDSEYE_LEGEND_GAP = 4;
 
-    /** The gap between the world's extent and the minimap's border. */
-    var BIRDSEYE_PAD = 4;
+    /** The gap between the world's extent and the minimap's edge.  Small: the thumbnail is meant to sit
+     *  tight against the canvas corner, and the world frame it draws is the minimap's only frame. */
+    var BIRDSEYE_PAD = 2;
 
     /** The minimap's palette — the viewport rectangle is its one warm accent, the marks the drawing's own blue. */
     var BIRDSEYE_BG = '#ffffff';
@@ -224,8 +227,8 @@
      * the factor the legend already scales its own sizes by, and the renderers fit the payload's `viewBox`
      * to the container with `xMidYMid meet` such that one user unit maps to `1/k` pixels — so the legend
      * lands at exactly `topPx` on screen whatever the model's canvas is.  A table cell draws no minimap
-     * (the panel there is the clipped list teaser), so its legend keeps the corner: `cornerPx` is the
-     * inset the legend had before the minimap moved there.
+     * (the panel there is the clipped list teaser), so its legend keeps the canvas' edge: `cornerPx` is
+     * the inset used in that case, and both callers pass `2` — the same left inset the minimap has.
      */
     function legendTopPx(containerEl, cornerPx) {
         if (containerEl && containerEl.closest && containerEl.closest('td')) return cornerPx;
@@ -282,11 +285,11 @@
 
         // Background only — no stroke: the world frame below is the minimap's single border, and a
         // border on the box as well read as a double frame (the two nearly coincide in the common case).
+        // Square corners, so the box sits flush in the canvas' top-left corner.
         mini.append('rect')
             .attr('class', 'd3-birdseye-bg')
             .attr('x', 0).attr('y', 0)
             .attr('width', BIRDSEYE_W).attr('height', BIRDSEYE_H)
-            .attr('rx', 3)
             .attr('fill', BIRDSEYE_BG);
 
         var worldRect = mini.append('rect')
@@ -550,7 +553,7 @@
             });
 
         // ---- the legend, pinned to the left of the drawing, under the minimap ----
-        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 12));
+        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 2));
 
         // ---- zoom & pan: the drawing is static, the view need not be ----
         var zoomBehavior = null;
@@ -891,7 +894,7 @@
         }
 
         // ---- the legend, pinned to the left of the drawing, under the minimap ---- (it now lists the archetypes too)
-        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 12));
+        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 2));
 
         var zoomBehavior = null;
         if (config.enableZoom !== false) {
@@ -1602,11 +1605,13 @@
         // The default width — what the box gets when no label can be measured.  It is never wider than the
         // canvas itself (a very narrow cell would otherwise clip the legend); a measurable label narrows it
         // further, at the end of this function.
-        var boxWidth = Math.min(330 * k, canvasWidth - 24 * k);
+        var boxWidth = Math.min(330 * k, canvasWidth - 14 * k);
 
+        // The legend is pinned to the canvas' left edge, tight under the minimap: `2 * k` is the same
+        // left inset the minimap has, so the two line up down the canvas' frame.
         var legend = svg.append('g')
             .attr('class', 'uml-legend')
-            .attr('transform', 'translate(' + 12 * k + ',' + (topPx || 12) * k + ')');
+            .attr('transform', 'translate(' + 2 * k + ',' + (topPx || 2) * k + ')');
 
         var box = legend.append('rect')
             .attr('width', boxWidth)
@@ -1708,7 +1713,7 @@
         var widest = 0;
         legend.selectAll('text').each(function () { widest = Math.max(widest, this.getComputedTextLength()); });
         if (widest > 0) {
-            box.attr('width', Math.min(pad * 2 + sample + 8 * k + widest, canvasWidth - 24 * k));
+            box.attr('width', Math.min(pad * 2 + sample + 8 * k + widest, canvasWidth - 14 * k));
         }
     }
 
@@ -2162,10 +2167,11 @@
                 //   bottom padding = 10 → box height = 31 + 28n
                 // This canvas is the container's own size (the viewBox is `0 0 width height` in CSS
                 // pixels), so a user unit is a pixel here and the inset needs no `k` — hence the plain
-                // `legendTopPx(containerEl, 20)`.
+                // `legendTopPx(containerEl, 2)`: the legend sits at the canvas' left edge, under the
+                // minimap, which is flush with the same edge.
                 var legendGroup = svg.append('g')
                     .attr('class', 'd3-legend')
-                    .attr('transform', 'translate(20, ' + legendTopPx(containerEl, 20) + ')');
+                    .attr('transform', 'translate(2, ' + legendTopPx(containerEl, 2) + ')');
                 // Compute the widest row text to size the background box.  A row is its label: the
                 // explanation rides as the row's tooltip (below), so a long description can no longer
                 // stretch the legend across the canvas.
