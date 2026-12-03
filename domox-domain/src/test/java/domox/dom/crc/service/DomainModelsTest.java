@@ -299,6 +299,80 @@ class DomainModelsTest {
         assertThat(classUnderTest.choices0ShowUmlDiagrams()).isEmpty();
     }
 
+    // --- the filtered model has a menu option of its own -----------------------
+
+    /**
+     * The filtered model is reachable directly, not only as a tab of the one-page set: the action returns
+     * the same {@link UmlClassDiagram} the {@code "Filtered model"} tab builds, so the two cannot disagree.
+     */
+    @Test
+    void showFilteredModel_returnsTheFilteredDiagram() {
+        // given — one approved class with content, so there is a diagram to draw
+        final DomainModel model = new DomainModel();
+        model.classList.add(approved(withResponsibility("Store", null)));
+
+        // when
+        final UmlClassDiagram diagram = classUnderTest.showFilteredModel(model);
+
+        // then — the filtered view, labelled as such (its kind is FILTERED_MODEL, not MODEL)
+        assertThat(diagram.namedD3Graph()).isEqualTo("Filtered model");
+        assertThat(diagram.title()).contains("filtered model");
+    }
+
+    /** The filtered action offers the same models as the one-page set — one list, so the two agree. */
+    @Test
+    void choices0ShowFilteredModel_offersTheSameModelsAsTheOnePageSet() {
+        final DomainModel stray = new DomainModel();
+        final DomainModel analysed = new DomainModel();
+        analysed.classList.add(approved(withResponsibility("Store", null)));
+        when(mockRepositoryService.allInstances(DomainModel.class))
+                .thenReturn(new ArrayList<>(List.of(stray, analysed)));
+
+        assertThat(classUnderTest.choices0ShowFilteredModel())
+                .isEqualTo(classUnderTest.choices0ShowUmlDiagrams())
+                .containsExactly(analysed);
+    }
+
+    // --- a single model is selected automatically ------------------------------
+
+    /** With exactly one diagrammable model every diagram action pre-selects it, so the reader need not. */
+    @Test
+    void default0_actionsSelectTheOnlyDiagrammableModel() {
+        final DomainModel only = new DomainModel();
+        only.classList.add(approved(withResponsibility("Store", null)));
+        when(mockRepositoryService.allInstances(DomainModel.class))
+                .thenReturn(new ArrayList<>(List.of(only)));
+
+        assertThat(classUnderTest.default0ShowUmlDiagrams()).isSameAs(only);
+        assertThat(classUnderTest.default0ShowFilteredModel()).isSameAs(only);
+        assertThat(classUnderTest.default0DownloadPlantUml()).isSameAs(only);
+    }
+
+    /** Several models means no "the" model, so nothing is pre-selected — the reader picks. */
+    @Test
+    void default0_isEmptyWhenThereIsMoreThanOneModel() {
+        final DomainModel one = new DomainModel();
+        one.classList.add(approved(withResponsibility("Store", null)));
+        final DomainModel two = new DomainModel();
+        two.classList.add(approved(withResponsibility("Till", null)));
+        when(mockRepositoryService.allInstances(DomainModel.class))
+                .thenReturn(new ArrayList<>(List.of(one, two)));
+
+        assertThat(classUnderTest.default0ShowUmlDiagrams()).isNull();
+        assertThat(classUnderTest.default0ShowFilteredModel()).isNull();
+        assertThat(classUnderTest.default0DownloadPlantUml()).isNull();
+    }
+
+    /** No model at all defaults to nothing — an empty default, not a failure. */
+    @Test
+    void default0_isEmptyWhenThereIsNoDiagrammableModel() {
+        when(mockRepositoryService.allInstances(DomainModel.class)).thenReturn(new ArrayList<>());
+
+        assertThat(classUnderTest.default0ShowUmlDiagrams()).isNull();
+        assertThat(classUnderTest.default0ShowFilteredModel()).isNull();
+        assertThat(classUnderTest.default0DownloadPlantUml()).isNull();
+    }
+
     // --- the PlantUML export is a download, not a page member ------------------
 
     @Test

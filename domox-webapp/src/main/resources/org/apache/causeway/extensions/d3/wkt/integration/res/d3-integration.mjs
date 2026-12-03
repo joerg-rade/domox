@@ -280,14 +280,14 @@
             .attr('height', BIRDSEYE_H)
             .attr('viewBox', '0 0 ' + BIRDSEYE_W + ' ' + BIRDSEYE_H);
 
+        // Background only — no stroke: the world frame below is the minimap's single border, and a
+        // border on the box as well read as a double frame (the two nearly coincide in the common case).
         mini.append('rect')
             .attr('class', 'd3-birdseye-bg')
             .attr('x', 0).attr('y', 0)
             .attr('width', BIRDSEYE_W).attr('height', BIRDSEYE_H)
             .attr('rx', 3)
-            .attr('fill', BIRDSEYE_BG)
-            .attr('stroke', BIRDSEYE_BORDER)
-            .attr('stroke-width', 1);
+            .attr('fill', BIRDSEYE_BG);
 
         var worldRect = mini.append('rect')
             .attr('class', 'd3-birdseye-world')

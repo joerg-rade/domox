@@ -47,13 +47,15 @@ import java.util.List;
  * counts) and what a reviewer pastes into PlantUML tooling, and a file is the right shape for it — a page
  * is for the picture.</p>
  *
- * <p><b>One page — and the menu carries no single-diagram action.</b>  {@link #showUmlDiagrams(DomainModel)}
+ * <p><b>One page, plus one diagram worth reaching directly.</b>  {@link #showUmlDiagrams(DomainModel)}
  * is the page a reader of the model wants: every diagram at once, one tab per sub-domain
- * ({@link UmlDiagramSet}).  The three single-diagram actions that used to sit beside it in the menu (whole
- * model, one sub-domain, sub-domain overview) have been removed: each showed one diagram, which is exactly
- * what a tab does, and {@link #downloadPlantUml(DomainModel, String, String)} still serves any one of the
- * three as text.  What the menu offers is the model list, the create action, the one-page diagram set, the
- * download, and — for a stray row — {@link #deleteModel(DomainModel)}.</p>
+ * ({@link UmlDiagramSet}).  The three <em>generic</em> single-diagram actions that used to sit beside it in
+ * the menu (whole model, one sub-domain, sub-domain overview) have been removed: each showed one diagram,
+ * which is exactly what a tab does, and {@link #downloadPlantUml(DomainModel, String, String)} still serves
+ * any one of them as text.  The one exception is {@link #showFilteredModel(DomainModel)}: the filtered
+ * model is the view a reviewer reads most, so it is offered as a menu action of its own rather than only as
+ * a tab.  What the menu offers is the model list, the create action, the one-page diagram set, the filtered
+ * model, the download, and — for a stray row — {@link #deleteModel(DomainModel)}.</p>
  */
 @DomainService
 @Named(DomainModule.NAMESPACE + ".DomainModels")
@@ -133,6 +135,47 @@ public class DomainModels {
     }
 
     /**
+     * Pre-selects the only diagrammable model, so a single-model install needs no choice — the common case
+     * when the tool is driven for one corpus.  With none or several there is no "the" model, so nothing is
+     * defaulted and the reader picks (see {@link #singleDiagrammableModel()}).
+     */
+    @MemberSupport
+    public DomainModel default0ShowUmlDiagrams() {
+        return singleDiagrammableModel();
+    }
+
+    /**
+     * The filtered model — the whole model with the classes that carry nothing a reader can see removed
+     * ({@link domox.dom.crc.model.ModelContent#filteredClasses}) — as a page of its own.
+     *
+     * <p>The same diagram as the {@code "Filtered model"} tab of {@link #showUmlDiagrams(DomainModel)},
+     * offered directly: the filtered view is the one a reviewer reads, so reaching it should not mean
+     * opening the whole diagram set and switching tabs.  It is a single-diagram action — the one exception
+     * to the rule that the menu carries none (see the class javadoc) — and it returns a
+     * {@link UmlClassDiagram}, exactly as the tab does, so the picture on the page and the picture on the
+     * tab cannot disagree.</p>
+     */
+    @ActionLayout(
+            sequence = "4",
+            describedAs = "The whole model filtered to the classes a reader can see",
+            cssClassFa = "filter")
+    public UmlClassDiagram showFilteredModel(DomainModel domainModel) {
+        return umlClassDiagram(domainModel, UmlClassDiagram.KIND_FILTERED_MODEL, null);
+    }
+
+    /** The models a filtered diagram can be drawn for — the same list every diagram action offers. */
+    @MemberSupport
+    public List<DomainModel> choices0ShowFilteredModel() {
+        return diagrammableModels();
+    }
+
+    /** Pre-selects the only diagrammable model, as {@link #default0ShowUmlDiagrams()} does. */
+    @MemberSupport
+    public DomainModel default0ShowFilteredModel() {
+        return singleDiagrammableModel();
+    }
+
+    /**
      * The PlantUML source of one of the three diagrams, as a file — the text export.
      *
      * <p><b>Why a download rather than a page member.</b>  The diagram page used to carry this text on a
@@ -151,7 +194,7 @@ public class DomainModels {
      * @param subDomainName the sub-domain, for {@code KIND_SUB_DOMAIN} only; ignored otherwise
      */
     @ActionLayout(
-            sequence = "4",
+            sequence = "5",
             describedAs = "Download the PlantUML source of one of the diagrams (the whole model by default)")
     public Blob downloadPlantUml(
             final DomainModel domainModel,
@@ -198,6 +241,12 @@ public class DomainModels {
         return diagrammableModels();
     }
 
+    /** Pre-selects the only diagrammable model, as {@link #default0ShowUmlDiagrams()} does. */
+    @MemberSupport
+    public DomainModel default0DownloadPlantUml() {
+        return singleDiagrammableModel();
+    }
+
     /**
      * The models that hold at least one candidate — what both diagram actions offer.
      *
@@ -208,6 +257,18 @@ public class DomainModels {
         return listAll().stream()
                 .filter(model -> !model.hasNoCandidates())
                 .toList();
+    }
+
+    /**
+     * The single diagrammable model, when there is exactly one — what the {@code default0} methods of the
+     * diagram actions return, so the common single-model install needs no choice.
+     *
+     * <p>Nothing is defaulted when there is none or more than one: an empty default would be a guess, and
+     * with several models there is no "the" model to pick.  {@code null} is the framework's "no default".</p>
+     */
+    private DomainModel singleDiagrammableModel() {
+        final List<DomainModel> models = diagrammableModels();
+        return models.size() == 1 ? models.get(0) : null;
     }
 
     /**
@@ -244,7 +305,7 @@ public class DomainModels {
      */
     @Action()
     @ActionLayout(
-            sequence = "5",
+            sequence = "6",
             cssClassFa = "trash",
             describedAs = "Delete a stray domain model (one no corpus owns) and every candidate it holds")
     public void deleteModel(
