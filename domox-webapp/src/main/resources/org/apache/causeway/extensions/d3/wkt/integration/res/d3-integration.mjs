@@ -50,6 +50,34 @@
     var UML_STEREOTYPE_H = 12;
 
     /**
+     * The font a reviewer's **semantic icon** is drawn in — the exact family name the bundled
+     * `font-awesome` webjar declares, so a glyph codepoint in the Private Use Area renders as the icon
+     * rather than as a missing-glyph box.  Weight {@link UML_ICON_WEIGHT} selects the *solid* style,
+     * which is where every {@link ClassIcon} glyph lives.
+     */
+    var UML_ICON_FONT = '"Font Awesome 7 Free"';
+
+    /** FontAwesome's solid weight — the style the icon glyphs are declared in. */
+    var UML_ICON_WEIGHT = 900;
+
+    /** The font size of the name compartment's icon glyph. */
+    var UML_ICON_SIZE = 13;
+
+    /**
+     * The width the name compartment gives up to the icon, so the class name is shrunk to clear it
+     * rather than being drawn over it.  Only applied to a box that actually carries an icon, so a box
+     * with none keeps the full name width.
+     */
+    var UML_ICON_RESERVE = 18;
+
+    /**
+     * The gap between the reviewer's icon and the class name it stands immediately to the left of.
+     * Small, because the icon belongs to the name rather than to the compartment's edge, and measured
+     * into the pair's width so the icon and the name are centred together as one unit.
+     */
+    var UML_ICON_GAP = 5;
+
+    /**
      * The Causeway page of one domain row: `/wicket/object/<objectType>:<id>`.
      *
      * `objectType` is the *framework's* type — what the payload read back from `@Named` — never a name
@@ -619,6 +647,11 @@
                 // the box is drawn inert.
                 objectType: n.objectType,
                 candidateId: n.candidateId,
+                // The reviewer's semantic icon, drawn in the name compartment: the FontAwesome name (the
+                // glyph's tooltip) and the glyph's hex codepoint (what is actually drawn).  Both absent on
+                // a box with no icon — every package, every export reconstruction — which then draws none.
+                iconName: n.iconName,
+                iconGlyph: n.iconGlyph,
                 w: w,
                 h: h,
                 // The simulation works in box *centres*, the payload states the top-left corner.
@@ -966,6 +999,12 @@
      * `UML_STEREOTYPE_H` taller for such a box (`umlNameHeight`); the server added the same amount, so the
      * first separator still lands at the compartment's foot.
      *
+     * A box whose row carries a reviewer's **semantic icon** draws that glyph at the name compartment's
+     * left (`iconName` / `iconGlyph`, both from the server).  It rides *inside* the existing name
+     * compartment — the box is not made taller — so the name, which is centred, is shifted right by half
+     * the icon strip and shrunk to the space left of it (`UML_ICON_RESERVE`) rather than being drawn over
+     * it.  A box with no icon (`iconGlyph` absent) keeps the full name width and draws nothing.
+     *
      * The figures are the server's: `UmlDiagramLayout` sized each box as
      * `max(BOX_H, name + stereotype + attributes + methods)`, so a compartment is never clipped.  A line
      * that is still too wide for its box is **shrunk**, never clipped and never allowed to cross into the
@@ -987,6 +1026,29 @@
             var g = d3.select(this);
             var attributeH = umlCompartmentHeight(d.attributes);
             var nameH = umlNameHeight(d);
+            var nameBaseline = -d.h / 2 + 14 + (nameH - UML_NAME_H);
+
+            // The reviewer's semantic icon, drawn immediately left of the class name.  Both halves come
+            // from the server and travel together, so a box with no icon keeps the full name width and
+            // draws nothing.  The glyph is a FontAwesome codepoint in the Private Use Area, so it only
+            // renders as the icon under the bundled webjar's family at the solid weight.  The glyph is
+            // appended here but positioned *after* the name is measured, so it can hug the name's left
+            // edge with the icon-and-name pair centred in the compartment as one unit.
+            var iconReserve = 0;
+            var iconGlyph = null;
+            if (d.iconGlyph && d.iconName) {
+                iconReserve = UML_ICON_RESERVE;
+                iconGlyph = g.append('g').attr('class', 'uml-icon');
+                iconGlyph.append('title').text(d.iconName);
+                iconGlyph.append('text').attr('class', 'uml-icon-glyph')
+                    .attr('text-anchor', 'middle')
+                    .attr('y', nameBaseline)
+                    .attr('font-family', UML_ICON_FONT)
+                    .attr('font-weight', UML_ICON_WEIGHT)
+                    .attr('font-size', UML_ICON_SIZE)
+                    .attr('fill', '#1b3b57')
+                    .text(String.fromCodePoint(parseInt(d.iconGlyph, 16)));
+            }
 
             // The DDD stereotype, above the name — UML's `<<...>>` convention.  Drawn only where the
             // payload classified the box, so a box with no identity keeps the plain name compartment.
@@ -997,16 +1059,29 @@
                     .text('<<' + d.dddArchetype + '>>'), d.w - 10, UML_MEMBER_FONT);
             }
 
-            shrinkToFit(g.append('text').attr('class', 'uml-name')
-                .attr('text-anchor', 'middle').attr('x', 0)
-                .attr('y', -d.h / 2 + 14 + (nameH - UML_NAME_H))
+            var nameEl = g.append('text').attr('class', 'uml-name')
+                .attr('text-anchor', 'middle')
+                .attr('y', nameBaseline)
                 .attr('font-size', 12).attr('font-weight', 'bold').attr('fill', '#1b3b57')
                 .attr('font-style', d.superclass ? 'italic' : null)
                 // Underlined when the box is a click-through, so the name itself says it is a link — the
                 // cue has to be visible before the pointer arrives.  The CRC diagrams already underline a
                 // clickable name, so this is the same affordance, not a second one.
                 .attr('text-decoration', isClickable(d) ? 'underline' : null)
-                .text(d.name), d.w - 10, 12);
+                .text(d.name);
+            shrinkToFit(nameEl, d.w - 10 - iconReserve, 12);
+
+            // Place the icon directly left of the name and centre the pair.  Measured, so the icon hugs
+            // whatever width the name actually came out as after any shrink — the icon is never stranded
+            // at the compartment's edge with a gap between it and a short name.
+            var nameW = nameEl.node().getComputedTextLength();
+            if (iconReserve > 0) {
+                var groupLeft = -(UML_ICON_SIZE + UML_ICON_GAP + nameW) / 2;
+                iconGlyph.select('text.uml-icon-glyph').attr('x', groupLeft + UML_ICON_SIZE / 2);
+                nameEl.attr('x', groupLeft + UML_ICON_SIZE + UML_ICON_GAP + nameW / 2);
+            } else {
+                nameEl.attr('x', 0);
+            }
 
             // Both separators are always drawn: the name / attributes / methods structure *is* the box.
             var nameBottom = -d.h / 2 + nameH;

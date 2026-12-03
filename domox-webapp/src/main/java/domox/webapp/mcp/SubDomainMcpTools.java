@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
+import domox.dom.crc.model.ClassIcon;
 import domox.dom.crc.model.SubDomain;
 import domox.dom.crc.model.SubDomainClassification;
 import domox.dom.crc.service.Candidates;
@@ -57,6 +58,12 @@ import domox.dom.requirements.UseCaseProvenance;
  * <p><b>Idempotence.</b>  Every write is repeatable: a sub-domain is matched case-insensitively and
  * only created when missing, and assigning a candidate that already has that sub-domain is a no-op.
  * Re-running the pass after adjusting the clustering is therefore safe.</p>
+ *
+ * <p><b>The semantic-icon pass rides alongside.</b>  {@code listClassIcons} publishes the fixed,
+ * meaning-based vocabulary and {@code assignIconToClass} tags one or more class candidates with an
+ * icon (or clears it), drawn in the class box's name compartment by the D3 UML diagram.  It is a
+ * separate axis from the sub-domain partition — a class has both — and it writes
+ * {@link ClassCdd#setIcon(ClassIcon)} under the same reason discipline.</p>
  *
  * <p><b>Transaction discipline.</b>  The MCP annotation scanner invokes the annotated methods
  * reflectively on the raw bean (bypassing the AOP proxy), so a transaction is opened explicitly with
@@ -351,6 +358,88 @@ public class SubDomainMcpTools {
                     ? "Removed the assignment to '" + previous.getName() + "'."
                     : "Candidate had no sub-domain; nothing changed.");
             return new AssignmentResult(null, null, List.of(), List.of(), messages);
+        });
+    }
+
+    @McpTool(
+            name = "listClassIcons",
+            description = """
+                    The vocabulary of semantic icons a class can be given, each with its FontAwesome name (the
+                    token to assign), its glyph codepoint and what it means. This is a FIXED, meaning-based
+                    vocabulary - not free choice - so that the same idea always gets the same icon across the
+                    model: a person, a document, an amount, a container, a process, a place, an agreement, a
+                    rule. Read this before calling assignIconToClass.""")
+    public List<ClassIconView> listClassIcons() {
+        return ClassIcon.choices().stream()
+                .map(icon -> new ClassIconView(icon.faName, icon.glyphHex(), icon.meaning))
+                .toList();
+    }
+
+    @McpTool(
+            name = "assignIconToClass",
+            description = """
+                    Assign one semantic icon (from listClassIcons) to one or more approved class candidates, drawn
+                    in the name compartment of each class box in the UML diagram so a reader can tell a person from
+                    a document from an amount at a glance. The icon name is matched case-insensitively and a leading
+                    'fa-' is tolerated. Pass a blank icon (or 'none') to CLEAR the icon and draw none. A reason is
+                    REQUIRED: state in 'reason' why this icon fits — it is recorded on each candidate. Idempotent:
+                    re-applying the same icon is a no-op, so the pass can be re-run safely.""")
+    public IconAssignmentResult assignIconToClass(
+            @McpToolParam(description = "The numeric ids of the class candidates to tag (as returned by listUnassignedClassCandidates or subDomainEvidenceForCandidate).")
+            final List<Long> candidateIds,
+            @McpToolParam(description = "The FontAwesome icon name from listClassIcons (e.g. 'user-tie', 'file-invoice', 'coins'). Blank or 'none' clears the icon.")
+            final String icon,
+            @McpToolParam(description = "Required. Why this icon fits these classes — the meaning they share. Recorded on each candidate.")
+            final String reason) {
+        final String required = McpReason.require(reason);
+        final boolean clearing = icon == null || icon.isBlank()
+                || "none".equalsIgnoreCase(icon.trim());
+        final ClassIcon resolved;
+        if (clearing) {
+            resolved = null;
+        } else {
+            resolved = ClassIcon.of(icon);
+            if (resolved == null) {
+                throw new IllegalArgumentException("'" + icon
+                        + "' is not a known icon; call listClassIcons for the vocabulary");
+            }
+        }
+        return transactionTemplate.execute(status -> {
+            final List<Long> assignedIds = new ArrayList<>();
+            final List<Long> notFound = new ArrayList<>();
+            final List<String> messages = new ArrayList<>();
+            for (final Long candidateId : candidateIds == null ? List.<Long>of() : candidateIds) {
+                if (candidateId == null) {
+                    continue;
+                }
+                final Candidate candidate = reviews.findByUniqueId(candidateId);
+                if (candidate == null) {
+                    notFound.add(candidateId);
+                    continue;
+                }
+                if (!(candidate instanceof ClassCdd classCdd)) {
+                    messages.add("Candidate " + candidateId + " is a " + candidate.getCandidateType()
+                            + ", not a class candidate; skipped.");
+                    continue;
+                }
+                if (classCdd.getIcon() == resolved) {
+                    messages.add("Candidate " + candidateId + " ('" + classCdd.getCandidateName()
+                            + "') already had that icon; unchanged.");
+                    assignedIds.add(candidateId);
+                    continue;
+                }
+                classCdd.setIcon(resolved);
+                classCdd.setRationale(required);
+                assignedIds.add(candidateId);
+            }
+            if (clearing && !assignedIds.isEmpty()) {
+                messages.add("Cleared the icon on " + assignedIds.size() + " candidate(s).");
+            }
+            return new IconAssignmentResult(
+                    resolved != null ? resolved.faName : null,
+                    assignedIds,
+                    notFound,
+                    messages);
         });
     }
 

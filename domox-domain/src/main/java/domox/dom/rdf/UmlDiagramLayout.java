@@ -201,12 +201,22 @@ public final class UmlDiagramLayout {
      * the framework does not know.  <b>The two are set together or not at all</b>: a box with no row behind
      * it (the sub-domain overview's packages, the reconstruction of an export's own geometry) leaves both
      * {@code null} and stays inert.</p>
+     *
+     * <p><b>{@code iconName} / {@code iconGlyph} — the reviewer's semantic icon.</b>  A class a reviewer
+     * tagged with a {@code ClassIcon} draws that icon in its name compartment.  The pair travels together,
+     * like {@code objectType} / {@code candidateId}: {@code iconName} is the FontAwesome name (the
+     * vocabulary token, e.g. {@code "user-tie"}, which the client hangs on the glyph as a tooltip) and
+     * {@code iconGlyph} is the glyph's hex codepoint (e.g. {@code "f508"}, what the client actually draws).
+     * Both are {@code null} on a box with no icon — every package, and every export reconstruction — and the
+     * client then draws nothing.  The icon rides <em>inside</em> the existing name compartment, so it costs
+     * no extra height: {@link #heightOf} and {@link #nameHeight} are deliberately unchanged.</p>
      */
     public record Node(String id, String name, String group,
                        List<String> attributes, List<String> methods,
                        String archetype, String color, String dddArchetype,
                        Long candidateId, String objectType,
-                       List<Content> contents) {
+                       List<Content> contents,
+                       String iconName, String iconGlyph) {
 
         /**
          * One line of a package's <b>contents</b>: the class name the body draws, and the class row that
@@ -238,14 +248,16 @@ public final class UmlDiagramLayout {
 
         /** A box with no members, no archetype, no row behind it and no contents — a class drawn empty. */
         public Node(final String id, final String name, final String group) {
-            this(id, name, group, List.of(), List.of(), null, null, null, null, null, List.of());
+            this(id, name, group, List.of(), List.of(), null, null, null, null, null, List.of(),
+                    null, null);
         }
 
         /** The same, for a box that draws members but stands for no row — a caller with only a picture. */
         public Node(final String id, final String name, final String group,
                     final List<String> attributes, final List<String> methods,
                     final String archetype, final String color) {
-            this(id, name, group, attributes, methods, archetype, color, null, null, null, List.of());
+            this(id, name, group, attributes, methods, archetype, color, null, null, null, List.of(),
+                    null, null);
         }
 
         /** The same, for a box that stands for a row but lists no contents — a class box. */
@@ -254,19 +266,32 @@ public final class UmlDiagramLayout {
                     final String archetype, final String color,
                     final Long candidateId, final String objectType) {
             this(id, name, group, attributes, methods, archetype, color, null, candidateId, objectType,
-                    List.of());
+                    List.of(), null, null);
         }
 
         /**
          * A <b>class box</b> of an assembled diagram: its members, its Coad archetype and colour, the DDD
-         * stereotype drawn above its name, and the row it stands for.
+         * stereotype drawn above its name, and the row it stands for — with no reviewer-assigned icon.
          */
         public Node(final String id, final String name, final String group,
                     final List<String> attributes, final List<String> methods,
                     final String archetype, final String color, final String dddArchetype,
                     final Long candidateId, final String objectType) {
             this(id, name, group, attributes, methods, archetype, color, dddArchetype, candidateId,
-                    objectType, List.of());
+                    objectType, List.of(), null, null);
+        }
+
+        /**
+         * A class box that <em>also</em> carries the reviewer's semantic icon — the name/glyph pair the
+         * client draws in the name compartment.  Pass {@code null} for both to draw none.
+         */
+        public Node(final String id, final String name, final String group,
+                    final List<String> attributes, final List<String> methods,
+                    final String archetype, final String color, final String dddArchetype,
+                    final Long candidateId, final String objectType,
+                    final String iconName, final String iconGlyph) {
+            this(id, name, group, attributes, methods, archetype, color, dddArchetype, candidateId,
+                    objectType, List.of(), iconName, iconGlyph);
         }
     }
 
@@ -914,7 +939,8 @@ public final class UmlDiagramLayout {
                         node.attributes(), node.methods(),
                         node.archetype(), node.color(), node.dddArchetype(), false,
                         node.objectType(), node.candidateId(),
-                        contentsOf(node)));
+                        contentsOf(node),
+                        node.iconName(), node.iconGlyph()));
             }
         }
         return id -> details.getOrDefault(id, DiagramJsonWriter.NodeDetail.NONE);

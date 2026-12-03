@@ -3,7 +3,10 @@ import domox.DomainModule;
 import generate.PumlCode;
 import jakarta.inject.Named;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
@@ -16,6 +19,7 @@ import org.apache.causeway.applib.annotation.Collection;
 import org.apache.causeway.applib.annotation.DomainObject;
 import org.apache.causeway.applib.annotation.DomainObjectLayout;
 import org.apache.causeway.applib.annotation.Editing;
+import org.apache.causeway.applib.annotation.Optionality;
 import org.apache.causeway.applib.annotation.Programmatic;
 import org.apache.causeway.applib.annotation.Property;
 import org.apache.causeway.applib.annotation.PropertyLayout;
@@ -80,6 +84,32 @@ public class ClassCdd
     @Setter
     @Programmatic
     public DddArchetype dddArchetype = DddArchetype.ENTITY;
+
+    /**
+     * The <b>semantic icon</b> a reviewer assigned to this class — drawn in the name compartment of
+     * the class box in a D3 UML diagram, so a reader can tell a person from a document from an amount
+     * at a glance.
+     * <p>
+     * Optional: {@code null} until a reviewer (or the review pipeline over MCP) assigns one, and a
+     * class with no icon simply draws none.  The vocabulary is {@link ClassIcon}, and only the
+     * {@link ClassIcon#faName FontAwesome name} is stored — persisted as a string via
+     * {@link EnumType#STRING}, so the column stays readable and reordering the constants cannot
+     * silently re-map a row (the policy {@link SubDomain#classification} follows).
+     * <p>
+     * Unlike {@link #classType} and {@link #dddArchetype} this is a real, editable Causeway property
+     * (not {@code @Programmatic}), so a reviewer can set it inline on the object page; it is also set
+     * by the MCP {@code assignIconToClass} tool.
+     */
+    @Column
+    @Enumerated(EnumType.STRING)
+    @Getter
+    @Setter
+    @Property(optionality = Optionality.OPTIONAL)
+    @PropertyLayout(
+            named = "Icon",
+            describedAs = "Semantic icon drawn in the class box of the UML diagram (e.g. a person, a document, money)",
+            sequence = "2.2")
+    private ClassIcon icon;
 
      /**
      * The subdomain (business / functional area) this class candidate belongs to.

@@ -103,12 +103,16 @@ WicketStuff.D3.init({ canvasId: 'd3CanvasFixture', graphData: JSON.stringify(PAY
 // Box `c` is also the one the payload *classified*: its `dddArchetype` is drawn as a `<<Value Object>>`
 // line above the name, and the box is taller (72, not 60) because the server added the stereotype row —
 // `a` and `b` carry no such key and must draw no such line.
+// Box `a` is also the one the payload gave a reviewer's *semantic icon* (`iconName` + `iconGlyph`), drawn
+// in the name compartment; `b` and `c` carry neither key, so they must draw no glyph and keep the full
+// name width.
 var FORCE_PAYLOAD = {
   "layout": "uml", "force": true, "title": "Fixture", "canvas": {"width": 600, "height": 400},
   "nodes": [
     {"id": "a", "name": "Alpha", "kind": "Class", "x": 40, "y": 40, "w": 160, "h": 60,
      "attributes": ["id: Long", "name: String"], "methods": [], "superclass": true,
-     "objectType": "domox.ClassCdd", "candidateId": 42},
+     "objectType": "domox.ClassCdd", "candidateId": 42,
+     "iconName": "user-tie", "iconGlyph": "f508"},
     {"id": "b", "name": "Beta", "kind": "Class", "x": 40, "y": 260, "w": 160, "h": 48,
      "attributes": [], "methods": ["approve()"]},
     {"id": "c", "name": "ServiceProviderOnNegotiation", "kind": "Class", "x": 300, "y": 40, "w": 159, "h": 72,

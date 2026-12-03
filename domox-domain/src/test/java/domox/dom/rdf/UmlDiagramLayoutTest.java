@@ -193,6 +193,29 @@ class UmlDiagramLayoutTest {
                 .isEqualTo("48");
     }
 
+    /**
+     * A class a reviewer tagged carries its semantic icon into the payload: the <b>FontAwesome name</b>
+     * (the vocabulary token the client spells as the glyph's tooltip) and the <b>hex codepoint</b> of the
+     * glyph it draws in the name compartment.  The pair travels together and is written only when the
+     * caller stated both, so a box with no icon carries neither key and an untagged picture is unchanged
+     * — the policy {@code dddArchetype} and {@code objectType} follow.
+     */
+    @Test
+    void carriesAReviewerAssignedIconAndNothingWhenThereIsNone() {
+        final String json = UmlDiagramLayout.render("Demo",
+                List.of(new UmlDiagramLayout.Node("a", "Alpha", "g", List.of(), List.of(),
+                                null, null, null, 7L, "domox.ClassCdd", "user-tie", "f508"),
+                        node("b", "Beta", "g")),
+                List.of());
+
+        assertThat(nodeValue(json, "a", "iconName")).isEqualTo("\"user-tie\"");
+        assertThat(nodeValue(json, "a", "iconGlyph"))
+                .as("the glyph travels as its lowercase hex codepoint, not as a literal character")
+                .isEqualTo("\"f508\"");
+        assertThat(nodeBody(json, "b")).as("a box with no reviewer icon carries no icon keys")
+                .doesNotContain("iconName").doesNotContain("iconGlyph");
+    }
+
     /** A class name too wide for the fixed box widens it — to the right when there is room. */
     @Test
     void widensABoxToFitItsLabel() {
@@ -588,7 +611,8 @@ class UmlDiagramLayoutTest {
                 List.of(new UmlDiagramLayout.Node("a", "Inventory", "g",
                                 List.of("Order", "OrderLine"), List.of(), null, null, null, null, null,
                                 List.of(new UmlDiagramLayout.Node.Content("Order", "domox.ClassCdd", 7L),
-                                        new UmlDiagramLayout.Node.Content("OrderLine", null, null))),
+                                        new UmlDiagramLayout.Node.Content("OrderLine", null, null)),
+                                null, null),
                         new UmlDiagramLayout.Node("b", "Billing", "g")),
                 List.of(), true);
 

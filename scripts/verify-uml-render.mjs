@@ -187,6 +187,29 @@ const MEASURE_FORCE = `(() => {
                    font: parseFloat(getComputedStyle(s).fontSize) } : null;
     }),
     nameYs: boxes.map(g => { const t = g.querySelector('text.uml-name'); return t ? parseFloat(t.getAttribute('y')) : null; }),
+    // The reviewer's semantic icon, drawn in the name compartment where the payload carries one.  Both
+    // halves are read back — the glyph as the character the client actually built, its tooltip, the font
+    // it needs (the codepoint only renders under the bundled webjar's family at the solid weight), and
+    // how the name shares the compartment with it (the name is shifted right and shrunk by the reserve).
+    icons: boxes.map(g => {
+      const glyph = g.querySelector('text.uml-icon-glyph');
+      if (!glyph) return null;
+      const t = g.querySelector('text.uml-name');
+      const s = getComputedStyle(glyph);
+      const title = g.querySelector('g.uml-icon title');
+      return {
+        glyph: glyph.textContent,
+        codePoint: glyph.textContent.codePointAt(0),
+        title: title ? title.textContent : null,
+        fontFamily: s.fontFamily,
+        fontWeight: s.fontWeight,
+        fontSize: parseFloat(s.fontSize),
+        x: parseFloat(glyph.getAttribute('x')),
+        nameX: t ? parseFloat(t.getAttribute('x')) : null,
+        nameText: t ? t.getComputedTextLength() : null,
+        boxWidth: parseFloat(g.querySelector('rect.uml-box').getAttribute('width'))
+      };
+    }),
     fills: boxes.map(g => g.querySelector('rect.uml-box').getAttribute('fill')),
     connectors: lines.length,
     routedPaths: layer.querySelectorAll('path').length,
@@ -456,6 +479,37 @@ check('a box the payload classified draws its DDD archetype as a <<stereotype>> 
         && !!f.stereotypes[2] && f.stereotypes[2].text === '<<Value Object>>'
         && f.stereotypes[2].y < f.nameYs[2],
     JSON.stringify({ stereotypes: f.stereotypes, nameYs: f.nameYs }));
+// The reviewer's semantic icon rides *inside* the name compartment, immediately to the left of the class
+// name: the FontAwesome name as its tooltip, and the icon-and-name pair centred together.  Only the box
+// the payload tagged draws one — `b` and `c` carry neither key and must draw nothing.  The codepoint is
+// read back as the character the client built (0xf508 = `user-tie`), which is what proves the hex the
+// payload carries is turned into the glyph rather than printed literally.
+const iconed = f.icons[0];
+check('only the box the payload tagged draws an icon', f.icons.length === 3
+    && !!iconed && f.icons[1] === null && f.icons[2] === null,
+    JSON.stringify(f.icons.map(i => i && i.glyph)));
+check('the icon draws the glyph its hex codepoint names',
+    !!iconed && iconed.codePoint === 0xf508,
+    iconed ? `U+${iconed.codePoint.toString(16)}` : 'no icon');
+check('the glyph is drawn in the bundled FontAwesome family at the solid weight',
+    !!iconed && /Font Awesome 7 Free/.test(iconed.fontFamily)
+        && iconed.fontWeight === '900' && iconed.fontSize === 13,
+    iconed ? `${iconed.fontFamily} ${iconed.fontWeight} ${iconed.fontSize}px` : 'no icon');
+check('the icon carries the FontAwesome name as its tooltip',
+    !!iconed && iconed.title === 'user-tie',
+    iconed ? String(iconed.title) : 'no icon');
+// The icon is a 13-unit glyph (UML_ICON_SIZE); its centre is `x`, so its right edge is `x + 6.5`, and the
+// name is centred too, so its left edge is `nameX - nameText/2`.  A small positive gap between the two is
+// the point: the icon hugs the name rather than being stranded at the compartment's edge.
+const iconRight = iconed ? iconed.x + 13 / 2 : null;
+const nameLeft = iconed ? iconed.nameX - iconed.nameText / 2 : null;
+const iconGap = iconed ? nameLeft - iconRight : null;
+check('the icon sits directly left of the class name, not at the compartment edge',
+    !!iconed && iconed.x < iconed.nameX && iconGap >= 0 && iconGap <= 8,
+    iconed ? `icon x=${iconed.x} name x=${iconed.nameX} gap=${iconGap.toFixed(1)}` : 'no icon');
+check('the name is shrunk to the space left of the icon, so the two cannot overlap',
+    !!iconed && iconed.nameText <= iconed.boxWidth - 10 - 18 + 0.5,
+    iconed ? `name ${Math.round(iconed.nameText)} <= box ${iconed.boxWidth} - 28` : 'no icon');
 check('one connector per link', f.connectors === 5, String(f.connectors));
 check('no connector is a routed path — a route would be stale after the first tick',
     f.routedPaths === 0, String(f.routedPaths));

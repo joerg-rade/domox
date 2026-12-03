@@ -96,19 +96,26 @@ final class DiagramJsonWriter {
      * <p>{@code contents} is the package's own list, and is empty on every class box: a package is a
      * <em>list</em> of rows rather than one, so each of its lines carries the pair
      * ({@link ContentLine}) — see {@code UmlDiagramLayout.Node.Content}.</p>
+     *
+     * <p>{@code iconName} / {@code iconGlyph} are the reviewer's semantic icon — the FontAwesome name (the
+     * vocabulary token, drawn as the glyph's tooltip) and the glyph's hex codepoint (what the client
+     * draws in the name compartment).  They travel together and are written only when the caller stated
+     * them, so a box with no icon carries no such keys and the client draws nothing — the policy
+     * {@code dddArchetype} follows.</p>
      */
     record NodeDetail(List<String> attributes, List<String> methods, String archetype, String color,
                       String dddArchetype, boolean superclass, String objectType, Long candidateId,
-                      List<ContentLine> contents) {
+                      List<ContentLine> contents,
+                      String iconName, String iconGlyph) {
 
         /** A box with no members, no archetype, nothing inheriting from it and no row behind it. */
         static final NodeDetail NONE = new NodeDetail(List.of(), List.of(), null, null, null, false, null,
-                null, List.of());
+                null, List.of(), null, null);
 
         /** The same detail, marked as a box the is-a arrows point at. */
         NodeDetail asSuperclass() {
             return new NodeDetail(attributes, methods, archetype, color, dddArchetype, true, objectType,
-                    candidateId, contents);
+                    candidateId, contents, iconName, iconGlyph);
         }
     }
 
@@ -321,6 +328,13 @@ final class DiagramJsonWriter {
         // package, an export's own geometry) carries no such key and the client draws no line.
         if (detail.dddArchetype() != null) {
             json.append(",\"dddArchetype\":\"").append(escape(detail.dddArchetype())).append('"');
+        }
+        // The reviewer's semantic icon — the FontAwesome name (the client's tooltip) and the glyph's hex
+        // codepoint (what it draws in the name compartment).  Written only when the caller stated both, so
+        // a box with no icon carries no such keys and the client draws nothing.
+        if (detail.iconName() != null && detail.iconGlyph() != null) {
+            json.append(",\"iconName\":\"").append(escape(detail.iconName())).append('"')
+                    .append(",\"iconGlyph\":\"").append(escape(detail.iconGlyph())).append('"');
         }
         if (detail.superclass()) {
             json.append(",\"superclass\":true");

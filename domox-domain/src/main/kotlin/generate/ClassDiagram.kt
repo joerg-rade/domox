@@ -213,6 +213,10 @@ class ClassDiagram {
                 null,
                 null,
                 contents,
+                // A sub-domain is a package, not a class, so it carries no reviewer icon — every line
+                // of its body states its own class, and the icon is a class's own (see `nodesOf`).
+                null,
+                null,
             )
         }
         val edges = overview.edges.entries.map { entry ->
@@ -473,6 +477,12 @@ class ClassDiagram {
                     // class name), because it is what the `/wicket/object/<objectType>:<id>` URL needs.
                     it.id,
                     it.objectType,
+                    // The reviewer's semantic icon, drawn in the name compartment.  The pair travels
+                    // together — the FontAwesome name (the glyph's tooltip) and the glyph's hex
+                    // codepoint — and both are null until a reviewer assigns one, so a class with no
+                    // icon simply draws none.
+                    it.icon?.faName,
+                    it.icon?.glyphHex(),
                 )
             }
 

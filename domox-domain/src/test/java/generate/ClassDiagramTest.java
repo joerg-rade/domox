@@ -5,6 +5,7 @@ import domox.dom.crc.model.AttributeCdd;
 import domox.dom.crc.model.AssociationType;
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
+import domox.dom.crc.model.ClassIcon;
 import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
@@ -525,6 +526,36 @@ class ClassDiagramTest {
 
         // then
         assertThat(nodeNamed(graph, "Store").dddArchetype()).isEqualTo("Value Object");
+    }
+
+    /**
+     * A class box carries the <b>semantic icon</b> a reviewer assigned to it — the FontAwesome name (the
+     * tooltip) and the glyph's hex codepoint (what the picture draws in the name compartment).  It is read
+     * off the row's own {@code icon}, so the picture and the assignment cannot disagree, and a class with
+     * no icon carries neither, so the client draws none.
+     */
+    @Test
+    void graph_tiesEachClassBoxToItsReviewerAssignedIcon() {
+        // given — an approved class a reviewer tagged as a person in a role, and one left untagged
+        final ClassCdd store = withApprovedResponsibility("Store");
+        store.setIcon(ClassIcon.USER_TIE);
+        final ClassCdd shelf = withApprovedResponsibility("Shelf");
+        final DomainModel model = new DomainModel();
+        model.classList.add(approved(store));
+        model.classList.add(approved(shelf));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graph(model);
+
+        // then
+        final UmlDiagramLayout.Node tagged = nodeNamed(graph, "Store");
+        assertThat(tagged.iconName()).isEqualTo("user-tie");
+        assertThat(tagged.iconGlyph())
+                .as("the glyph travels as its lowercase hex codepoint, not as a literal character")
+                .isEqualTo("f508");
+        final UmlDiagramLayout.Node untagged = nodeNamed(graph, "Shelf");
+        assertThat(untagged.iconName()).isNull();
+        assertThat(untagged.iconGlyph()).isNull();
     }
 
     // --- the sub-domain overview's D3 graph -----------------------------------

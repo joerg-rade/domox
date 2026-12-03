@@ -44,16 +44,49 @@ class SubDomainMcpToolsIntegTest extends ApplicationIntegTestAbstract {
                 .sorted()
                 .toList();
 
-        // then — the five read/advisory tools plus the three write tools
+        // then — the six read/advisory tools plus the four write tools
         assertThat(toolNames).containsExactly(
                 "assignCandidatesToSubDomain",
+                "assignIconToClass",
                 "clearCandidateSubDomain",
                 "createSubDomain",
+                "listClassIcons",
                 "listSubDomains",
                 "listUnassignedClassCandidates",
                 "listUseCases",
                 "subDomainEvidenceForCandidate",
                 "suggestSubDomains");
+    }
+
+    @Test
+    void listClassIcons_returnsTheVocabulary() {
+        // when
+        final var icons = subDomainMcpTools.listClassIcons();
+
+        // then — a non-empty fixed vocabulary, each entry naming its FontAwesome token, glyph and meaning
+        assertThat(icons).isNotEmpty();
+        assertThat(icons).allSatisfy(icon -> {
+            assertThat(icon.faName()).isNotBlank();
+            assertThat(icon.glyphHex()).isNotBlank();
+            assertThat(icon.meaning()).isNotBlank();
+        });
+    }
+
+    @Test
+    void assignIconToClass_withoutAReason_isRefused() {
+        // when / then
+        assertThatThrownBy(() -> subDomainMcpTools.assignIconToClass(List.of(1L), "user-tie", "  "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("A reason is required");
+    }
+
+    @Test
+    void assignIconToClass_withAnUnknownIcon_isRefused() {
+        // when / then — the vocabulary is fixed, so a name outside it is rejected
+        assertThatThrownBy(() -> subDomainMcpTools.assignIconToClass(
+                List.of(1L), "not-a-real-icon", "trying an unknown icon"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("is not a known icon");
     }
 
     @Test
