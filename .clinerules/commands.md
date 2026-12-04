@@ -52,7 +52,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   (verified: the annotations are `org.springaicommunity.mcp.annotation.*`, only `McpTool`/`McpResource`/
   `McpPrompt`/`McpComplete` are scanned, registration is automatic, the `protocol` key, the
   `src/main/resources` packaging rule for bundled skill text, and `scripts/mcp.py` to probe a running
-  server). *Using* the review tools is the runbook above, not this.
+  server). The skills the server serves, each as a prompt *and* a resource: `analysis-patterns`, `ddd`,
+  `identify-subdomains` (+ its identification catalogue), `enterprise-domain-modeling`, and
+  `domain-modeling-skills` (all of them in one payload). *Using* the review tools is the runbook above,
+  not this.
 - **Domain-modeling (CRC) extraction rules** → `.clinerules/crc_domain_modeling_guide.md` (full guide: `docs/domain-modeling/crc-guide.md`)
 - **Run the app & confirm boot** → use `bash scripts/run-app.sh [--spring.args…]`. It does the three
   things that are easy to get wrong, in order: (1) `install`s `domox-domain`/`domox-adapter` into

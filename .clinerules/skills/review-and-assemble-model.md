@@ -101,7 +101,8 @@ business does, never **why it matters**, so core-vs-supporting is not derivable 
 cluster name imply a classification.
 
 The generic method — cohesion cues, the clustering pass, boundary tests, classification signals —
-lives in the `identify-subdomains` skill.
+lives in the `identify-subdomains` skill, which the server also serves (see the MCP.md §5 bullet below:
+`scripts/mcp.py prompt identify-subdomains`).
 
 ## Pass 3 — assemble and ground
 
@@ -247,3 +248,7 @@ the reader can always tell which pass they are in; the icon runbook is the decor
 - `docs/scratch_pad/MODEL_REVIEW_PLAN.md` — the live pass plan: scope, ordering, the per-pass policy
   questions, and the current counts.
 - `docker/fuseki/README.md` — the reference-ontology image, its five named graphs and their IRIs.
+- `.clinerules/memory-bank/technical/MCP.md` §5 — the skills the server serves, each with its prompt
+  name and resource URI: `analysis-patterns`, `ddd`, `identify-subdomains` (+ its identification
+  catalogue), `enterprise-domain-modeling`, and `domain-modeling-skills` for all of them in one payload.
+  `python3 scripts/mcp.py prompt <id>` reads one; `read domox://skills/<id>` the same text as a resource.

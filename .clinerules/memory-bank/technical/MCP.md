@@ -14,10 +14,10 @@ per-pass SQL) and `mcp-subdomain-pass.md` (pass 2). The umbrella view is the
 
 | What | Where |
 |---|---|
-| MCP members (the annotated classes) | `domox-webapp/src/main/java/domox/webapp/mcp/` — `ReviewMcpTools`, `SubDomainMcpTools`, `OntologyReviewMcpTools`, `AnalysisPatternsMcp`, `McpReason` |
+| MCP members (the annotated classes) | `domox-webapp/src/main/java/domox/webapp/mcp/` — tools `ReviewMcpTools`, `SubDomainMcpTools`, `OntologyReviewMcpTools`; skill servers `AnalysisPatternsMcp`, `DddMcp`, `IdentifySubdomainsMcp`, `EnterpriseDomainModelingMcp`, `DomainModelingSkillsMcp`; plus `McpReason` and the `McpSkills` registry (§5) |
 | Server identity + transport | `domox-webapp/src/main/resources/application.yml` → `spring.ai.mcp.server.*` |
 | The starter | `domox-webapp/pom.xml` → `org.springframework.ai:spring-ai-starter-mcp-server-webmvc` (version = `spring-ai.version` in the root pom) |
-| Skill text served over MCP | `domox-webapp/src/main/resources/mcp/skills/*.md` (see §5 — it **must** live under `src/main/resources`) |
+| Skill text served over MCP | `domox-webapp/src/main/resources/mcp/skills/*.md`, one file per skill, the set listed by `McpSkills` (see §5 — it **must** live under `src/main/resources`) |
 | Probe a running server | `scripts/mcp.py` (§6) |
 
 ## 2. The annotations — package, and which four do anything
@@ -124,6 +124,30 @@ client renders rather than escapes it.
 
 ## 5. Bundled text (a skill the server serves) — two traps
 
+**The skills, and where each is addressed.** One Markdown file per skill, each named once in `McpSkills`
+(`ALL`, in reading order), so a per-skill class and the combined endpoint cannot disagree about a path:
+
+| Skill (`id` = prompt name) | Classpath file | Resource URI |
+|---|---|---|
+| `analysis-patterns` | `mcp/skills/analysis-patterns.md` | `domox://skills/analysis-patterns` |
+| `ddd` | `mcp/skills/ddd.md` | `domox://skills/ddd` |
+| `identify-subdomains` | `mcp/skills/identify-subdomains.md` | `domox://skills/identify-subdomains` |
+| `identify-subdomains/identification-catalogue` | `mcp/skills/identify-subdomains-identification-catalogue.md` | `domox://skills/identify-subdomains/references/identification-catalogue` |
+| `enterprise-domain-modeling` | `mcp/skills/enterprise-domain-modeling.md` | `domox://skills/enterprise-domain-modeling` |
+
+**Each skill is served twice, and the two must agree.** A skill class declares an `@McpPrompt` and an
+`@McpResource` whose methods both read the *same* file (through `McpSkills#read`), because clients differ
+in what they will fetch — a prompt is user-invokable context, a resource is addressable by URI. The
+catalogue is the one exception: it is a *reference* of the identify-subdomains skill, so it is served as
+a second **resource** only — which is also what makes the relative link inside that skill resolve on the
+endpoint.
+
+**The combined endpoint is the concatenation, not a second copy.** `DomainModelingSkillsMcp` publishes
+`domain-modeling-skills` (a prompt, and the `domox://skills` resource): `McpSkills#readAll()`, every file
+in `ALL` under a `## Skill: <id>` heading, so a client can split the payload and the order is
+deterministic. Adding a skill is therefore one entry in `ALL` plus its own class — the combined payload
+follows on its own.
+
 **It must live under `src/main/resources`.** The root pom's resource block copies everything in
 `src/main/resources` into `target/classes` (and the jar) unfiltered; a file placed under
 `.clinerules/`, `docs/` or `scripts/` is **never packaged**, so the MCP call fails on a running
@@ -132,14 +156,17 @@ skill sits at `domox-webapp/src/main/resources/mcp/skills/analysis-patterns.md`.
 
 **The annotation scanner only records the *method*.** It never opens the resource. A renamed or
 missing file is therefore invisible to the build, and only the running server's response shows it.
-`AnalysisPatternsMcpTest` is the cheap local half: the path on the classpath, a size floor, the
-declared `@McpPrompt`/`@McpResource`, and that prompt and resource return the *same* text.
+`AnalysisPatternsMcpTest` and `DomainModelingSkillsMcpTest` are the cheap local half: the path on the
+classpath, a size floor, the declared `@McpPrompt`/`@McpResource`, and that prompt and resource return
+the *same* text. The latter spells every path out instead of reading `McpSkills`, so a registry drift is
+**caught** rather than mirrored.
 
 **Two copies drift.** The same text is also a Cline skill outside the repo
-(`~/.agents/skills/analysis-patterns/SKILL.md`, which the agent reads while reviewing), while MCP
-clients read the bundled copy. They are kept byte-identical — **frontmatter included** — and
-`AnalysisPatternsMcpTest#matchesTheClineSkill_whenThatCopyIsPresent` compares them (skipped when the
-home-directory file is absent, so CI and other checkouts do not fail). The guard is *post-hoc*: it
+(`~/.agents/skills/<id>/SKILL.md`, which the agent reads while reviewing), while MCP
+clients read the bundled copy. They are kept byte-identical — **frontmatter included** — and compared by
+`AnalysisPatternsMcpTest#matchesTheClineSkill_whenThatCopyIsPresent` (analysis-patterns) and
+`DomainModelingSkillsMcpTest#matchesTheClineSkills_whenThoseCopiesArePresent` (the four others, skipped when the
+home-directory files are absent, so CI and other checkouts do not fail). The guard is *post-hoc*: it
 fires after an edit, not before. **The structural alternative — make one file a symlink to the other
 and delete the guard — was considered and deliberately declined (2026-11):** the global skill is
 shared by every project on this machine, and pointing it into this repo would break it the moment the
@@ -154,8 +181,10 @@ Do **not** hand-roll `curl` + SSE-unwrapping again — the recipe is in
 bash scripts/verify-boot.sh                     # a throwaway instance on :8082 (waits until serving)
 python3 scripts/mcp.py list                     # tools / prompts / resources, one line each
 python3 scripts/mcp.py call nextCandidateForReview
-python3 scripts/mcp.py prompt analysis-patterns | head -20
+python3 scripts/mcp.py prompt ddd | head -20               # any skill id from §5's table
+python3 scripts/mcp.py prompt domain-modeling-skills | wc -l   # all of them, one payload
 python3 scripts/mcp.py read domox://skills/analysis-patterns --out /tmp/skill.md
+python3 scripts/mcp.py read domox://skills --out /tmp/skills.md
 python3 scripts/mcp.py raw prompts/list         # the unparsed JSON-RPC result
 ```
 
@@ -188,4 +217,6 @@ Headers that work: `Content-Type: application/json`, `Accept: application/json, 
 - [ ] Skill text under `src/main/resources` or it never ships; a missing file fails at call time.
 - [ ] Tool parameter names need `maven.compiler.parameters=true` (root pom) — else `arg0`.
 - [ ] `@McpArg.required` defaults to `false`; `@McpToolParam.required` defaults to `true`.
+- [ ] A skill's prompt and resource must read the **same** file; the combined `domox://skills` is
+      `McpSkills#readAll()`, never a second copy of the text.
 - [ ] Prove a change by probing the endpoint (`scripts/mcp.py`), never by the Wicket UI.

@@ -17,8 +17,9 @@ Usage:
 
   e.g. scripts/mcp.py call nextCandidateForReview
        scripts/mcp.py call rejectCandidate candidateId=6777 rationale=DUPLICATE reason='dup of 6640'
-       scripts/mcp.py prompt analysis-patterns --out /tmp/ap.md
-       scripts/mcp.py read domox://skills/analysis-patterns | head -20
+       scripts/mcp.py prompt ddd --out /tmp/ddd.md          # any skill id: ddd | identify-subdomains
+       scripts/mcp.py prompt domain-modeling-skills | wc -l  # all skills, one payload
+       scripts/mcp.py read domox://skills | head -20        # domox://skills/analysis-patterns, /ddd, …
        scripts/mcp.py raw prompts/list
 
 Argument values are strings by default; a value that looks like a whole number is sent as a JSON
