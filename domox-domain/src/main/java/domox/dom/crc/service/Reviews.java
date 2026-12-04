@@ -80,9 +80,20 @@ public class Reviews {
         return review;
     }
 
+    /**
+     * Approves the review.
+     * <p>
+     * Clears any {@link ReviewRationale} the review may still carry: a rationale explains a
+     * <em>rejection</em>, and the review table's invariant is that an APPROVED review has no
+     * rationale (just as a REJECTED one must have one). Without this, approving a review that was
+     * previously rejected — e.g. re-reviewing a candidate the agent had earlier rejected — leaves
+     * the stale rejection code behind, which reads as an approved candidate carrying a reason to
+     * reject it.
+     */
     @Programmatic
     public Review approve(Review review) {
         review.setStatus(ReviewStatus.APPROVED);
+        review.setRationale(null);
         review.setUpdatedAt(Timestamp.from(Instant.now()));
         repositoryService.persist(review);
         return review;

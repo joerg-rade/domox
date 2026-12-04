@@ -75,14 +75,16 @@ class ReviewsTest {
 
     @Test
     void approve_setsStatusApprovedAndClearsRationale() {
-        // given
+        // given — a review left behind by an earlier rejection, so the stale code is present
         final Review review = new Review();
         review.setCreatedAt(Timestamp.valueOf("2026-01-01 00:00:00"));
+        review.setStatus(ReviewStatus.REJECTED);
+        review.setRationale(ReviewRationale.NOT_RELEVANT);
 
         // when
         final Review result = classUnderTest.approve(review);
 
-        // then
+        // then — APPROVED must not carry a rejection rationale (the review table's invariant)
         assertThat(result.getStatus()).isEqualTo(ReviewStatus.APPROVED);
         assertThat(result.getRationale()).as("rationale should be null after approval").isNull();
         assertThat(result.getUpdatedAt()).as("updatedAt must be set").isNotNull();
