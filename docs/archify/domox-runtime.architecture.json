@@ -3,113 +3,100 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "DoMoX Runtime — NL Requirements to Domain Model",
-    "subtitle": "Rule-based NLP extraction, human review, and code/UML generation on Apache Causeway",
     "output": "domox-runtime.html",
-    "visual_preset": "blueprint",
     "quality_profile": "showcase",
-    "viewBox": [1140, 700],
+    "viewBox": [1180, 480],
     "repository": {
       "url": "https://github.com/joerg-rade/domox.git",
       "provider": "github",
-      "revision": "57fb0fe8947fba9ac4e73a589de1d1de03bb925c",
+      "revision": "c01c8f7fb518e5ccc80387f6993e200e4e00afb6",
       "link_mode": "web"
     },
     "views": [
       {
         "id": "primary-path",
         "label": "Primary analysis path",
-        "focus": ["user", "webui", "analyzer", "rqm", "rules", "candidates", "review", "codegen"],
+        "focus": ["user", "webui", "ingest", "rules", "candidates", "review", "codegen"],
         "note": "Requirements text -> typed deps -> candidates -> reviewed model -> code/UML."
       },
       {
         "id": "human-gate",
         "label": "Human review gate",
-        "focus": ["candidates", "review", "codegen"],
-        "note": "Designers approve which candidates actually enter the DomainModel."
+        "focus": ["candidates", "review", "mcp"],
+        "note": "Reviewers approve which candidates enter the DomainModel, via UI or MCP tools."
       },
       {
         "id": "externals",
         "label": "External services",
-        "focus": ["nlp", "kroki", "db"],
-        "note": "Docker-shipped CoreNLP, PostgreSQL and Kroki/PlantUML."
+        "focus": ["nlp", "fuseki", "kroki", "db"],
+        "note": "Docker-shipped CoreNLP, Fuseki, Kroki/PlantUML and PostgreSQL."
       }
     ]
   },
   "components": [
-    { "id": "user", "type": "external", "label": "Analysts", "sublabel": "NL requirements", "pos": [8, 334], "size": [92, 60] },
-    { "id": "webui", "type": "frontend", "label": "Causeway Web UI", "sublabel": "Wicket viewer · REST", "pos": [125, 332], "size": [116, 64], "sources": [{ "path": "domox-webapp/src/main/java/domox/webapp/Application.java", "line": 1 }] },
-    { "id": "analyzer", "type": "backend", "label": "Orchestrator", "sublabel": "analyzeDocument", "pos": [266, 332], "size": [110, 64], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/Analysis.java", "line": 60 }] },
-    { "id": "rqm", "type": "backend", "label": "Requirements Model", "sublabel": "RQm · Document", "pos": [401, 332], "size": [118, 64], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/rqm/Document.java", "line": 43 }] },
-    { "id": "rules", "type": "backend", "label": "TDR Rule Engine", "sublabel": "TDR 1–40 · matches", "pos": [544, 330], "size": [120, 64], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/rules/RuleMatches.java", "line": 77 }] },
-    { "id": "candidates", "type": "backend", "label": "Candidate Factory", "sublabel": "ClassCdd · PropertyCdd", "pos": [689, 330], "size": [120, 64], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/crc/DomainModels.java", "line": 20 }] },
-    { "id": "review", "type": "backend", "label": "Review Gate", "sublabel": "reviewer approval", "pos": [834, 332], "size": [112, 64], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/crc/Review.java", "line": 20 }] },
-    { "id": "codegen", "type": "backend", "label": "Code & UML Generator", "sublabel": "JavaCode · ClassDiagram", "pos": [971, 332], "size": [126, 64], "sources": [{ "path": "domox-domain/src/main/java/generate/JavaCode.kt", "line": 11 }] },
-    { "id": "nlp", "type": "external", "label": "Stanford CoreNLP", "sublabel": "POS · typed deps", "pos": [401, 120], "size": [118, 64], "sources": [{ "path": "domox-domain/src/main/java/domox/svc/DocumentAdapter.java", "line": 7 }] },
-    { "id": "kroki", "type": "external", "label": "Kroki / PlantUML", "sublabel": "class diagrams", "pos": [971, 120], "size": [126, 62], "sources": [{ "path": "docker-compose.yml", "line": 21 }] },
-    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "Causeway / JPA entities", "pos": [385, 560], "size": [150, 60], "sources": [{ "path": "docker-compose.yml", "line": 15 }] }
+    { "id": "user", "type": "external", "label": "Analysts", "sublabel": "NL requirements", "pos": [30, 204], "size": [96, 60] },
+    { "id": "webui", "type": "frontend", "label": "Causeway Web UI", "sublabel": "Wicket · REST · MCP", "pos": [155, 204], "size": [130, 60], "sources": [{ "path": "domox-webapp/src/main/java/domox/webapp/Application.java", "line": 12 }] },
+    { "id": "ingest", "type": "backend", "label": "Ingestion Pipeline", "sublabel": "CorpusIngestion", "pos": [314, 204], "size": [140, 60], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/requirements/CorpusIngestion.java", "line": 52 }] },
+    { "id": "rules", "type": "backend", "label": "TDR Rule Engine", "sublabel": "RuleMatches · TDR 1–40", "pos": [483, 204], "size": [130, 60], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/rules/RuleMatches.java", "line": 40 }] },
+    { "id": "candidates", "type": "backend", "label": "Candidate Factory", "sublabel": "ClassCdd · PropertyCdd", "pos": [642, 204], "size": [140, 60], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/rules/CandidateFactory.java", "line": 48 }] },
+    { "id": "review", "type": "backend", "label": "Review & Assembly", "sublabel": "approval · DomainModel", "pos": [811, 204], "size": [140, 60], "sources": [{ "path": "domox-domain/src/main/java/domox/dom/crc/service/CandidateReviewWorkflow.java", "line": 31 }] },
+    { "id": "codegen", "type": "backend", "label": "Code & UML Generator", "sublabel": "JavaCode · ClassDiagram", "pos": [980, 204], "size": [150, 60], "sources": [{ "path": "domox-domain/src/main/kotlin/generate/JavaCode.kt", "line": 7 }] },
+    { "id": "nlp", "type": "external", "label": "Stanford CoreNLP", "sublabel": "POS · typed deps", "pos": [314, 64], "size": [140, 56], "sources": [{ "path": "domox-adapter/src/main/kotlin/domox/adapter/nlp/StanfordCoreNlpAdapter.kt", "line": 21 }] },
+    { "id": "fuseki", "type": "external", "label": "Jena Fuseki", "sublabel": "ontology · SPARQL", "pos": [821, 64], "size": [120, 56], "sources": [{ "path": "domox-adapter/src/main/kotlin/domox/adapter/rdf/JenaRdfAdapter.kt", "line": 46 }] },
+    { "id": "kroki", "type": "external", "label": "Kroki / PlantUML", "sublabel": "class diagrams", "pos": [985, 64], "size": [140, 56], "sources": [{ "path": "domox-adapter/src/main/kotlin/domox/adapter/diagram/KrokiDiagramAdapter.kt", "line": 15 }] },
+    { "id": "db", "type": "database", "label": "PostgreSQL", "sublabel": "Causeway / JPA", "pos": [319, 354], "size": [130, 56], "sources": [{ "path": "docker-compose.yml", "line": 53 }] },
+    { "id": "mcp", "type": "backend", "label": "MCP Review Tools", "sublabel": "approve · icon", "pos": [811, 354], "size": [140, 56], "sources": [{ "path": "domox-webapp/src/main/java/domox/webapp/mcp/SubDomainMcpTools.java", "line": 74 }] }
   ],
   "boundaries": [
-    { "kind": "region", "label": "domox-webapp · trusted runtime", "wraps": ["webui", "analyzer", "rqm", "rules", "candidates", "review", "codegen"], "pad": 14 },
-    { "kind": "security-group", "label": "trust boundary · reviewer gate", "wraps": ["review"], "pad": 12 },
-    { "kind": "region", "label": "Docker services · external", "wraps": ["nlp", "kroki"], "pad": 14 },
+    { "kind": "region", "label": "application runtime · trusted", "wraps": ["webui", "ingest", "rules", "candidates", "review", "codegen"], "pad": 14 },
+    { "kind": "security-group", "label": "reviewer approval gate", "wraps": ["review"], "pad": 10 },
+    { "kind": "region", "label": "Docker services · external", "wraps": ["nlp", "fuseki", "kroki"], "pad": 14 },
     { "kind": "security-group", "label": "shared persistence", "wraps": ["db"], "pad": 14 }
   ],
   "connections": [
     { "from": "user", "to": "webui", "variant": "emphasis" },
-    { "from": "webui", "to": "analyzer", "variant": "emphasis" },
-    { "from": "analyzer", "to": "rqm", "variant": "emphasis" },
-    { "from": "nlp", "to": "rqm", "label": "typed deps", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "route": "orthogonal-v" },
-    { "from": "rqm", "to": "rules", "variant": "emphasis" },
+    { "from": "webui", "to": "ingest", "variant": "emphasis" },
+    { "from": "ingest", "to": "rules", "variant": "emphasis" },
     { "from": "rules", "to": "candidates", "variant": "emphasis" },
     { "from": "candidates", "to": "review", "variant": "emphasis" },
     { "from": "review", "to": "codegen", "variant": "emphasis" },
-    { "from": "codegen", "to": "kroki", "label": "render" },
-    { "from": "rqm", "to": "db", "label": "JPA", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "route": "orthogonal-v" }
+    { "from": "nlp", "to": "ingest", "label": "typed deps", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "route": "orthogonal-v" },
+    { "from": "codegen", "to": "kroki", "label": "render", "fromSide": "top", "toSide": "bottom", "route": "orthogonal-v" },
+    { "from": "fuseki", "to": "review", "label": "ontology grounding", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "route": "orthogonal-v" },
+    { "from": "ingest", "to": "db", "label": "JPA persist", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "route": "orthogonal-v" },
+    { "from": "mcp", "to": "review", "label": "review decisions", "fromSide": "top", "toSide": "bottom", "route": "orthogonal-v" }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "TDR Rulebook · Phase 1",
+      "title": "TDR rulebook · Phase 1",
       "items": [
-        "40 rules (TDR1–40) scan Stanford typed dependencies of each sentence",
-        "RuleMatches.create() persists one RuleMatch per candidate hit",
-        "Guard: blocked use-case nouns (e.g. \"Actor\") return null, never persisted"
+        "TDR 1–40 rules scan the Stanford typed dependencies of each sentence",
+        "RuleMatches.create() persists one RuleMatch per hit; blocked nouns never persist"
       ]
     },
     {
       "dot": "violet",
       "title": "Candidate freezing · Phase 2",
       "items": [
-        "createCandidatesFrom maps RuleMatch → ClassCdd / PropertyCdd / ActionCdd / AssociationCdd",
-        "Coad (1999) archetype classifier suggests a ClassType (e.g. Role, Moment-Interval)",
-        "CandidateResolver late-binds ambiguous nouns (Option C)"
+        "CandidateFactory maps a RuleMatch → ClassCdd / PropertyCdd / ResponsibilityCdd",
+        "Coad (1999) archetype classifier suggests the ClassType; CandidateResolver late-binds nouns"
       ]
     },
     {
       "dot": "emerald",
       "title": "Human-in-the-loop gate",
       "items": [
-        "Review + ReviewRationale attach to each Candidate",
-        "ReviewStatus decides inclusion in the DomainModel",
+        "Review + ReviewRationale attach to each Candidate; ReviewStatus decides inclusion",
         "Only approved candidates reach code and UML generation"
       ]
     },
     {
-      "dot": "rose",
-      "title": "External services & trust",
-      "items": [
-        "Stanford CoreNLP (Docker) — REST NL text crosses into the runtime",
-        "PostgreSQL (Docker) — all entities persisted via Causeway/JPA",
-        "Kroki (Docker) — renders PlantUML to SVG/PNG for review"
-      ]
-    },
-    {
       "dot": "amber",
-      "title": "Code & UML generation",
+      "title": "Ontology grounding · MCP",
       "items": [
-        "JavaCode.kt emits JPA/Causeway entity skeletons with Lombok",
-        "ClassDiagram + PumlCode emit PlantUML class diagrams",
-        "Generated code stays traceable to the DomainModel and requirements"
+        "Fuseki SPARQL (gist, Schema.org) grounds each term; ClassIcon tags the class",
+        "OntologyReviewMcpTools / SubDomainMcpTools drive approve, sub-domain and icon passes"
       ]
     }
   ]
