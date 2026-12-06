@@ -12,11 +12,10 @@ import domox.dom.crc.model.SubDomainClassification;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.causeway.applib.annotation.DomainService;
 import org.apache.causeway.applib.annotation.PriorityPrecedence;
 import org.apache.causeway.applib.annotation.Programmatic;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
@@ -59,9 +58,8 @@ import java.util.List;
 @DomainService
 @Named(DomainModule.NAMESPACE + ".SkillNormalisation")
 @Priority(PriorityPrecedence.EARLY)
+@Slf4j
 public class SkillNormalisation {
-
-    private static final Logger log = LoggerFactory.getLogger(SkillNormalisation.class);
 
     private static final String FLATTEN_REASON =
             "P11: both ends are the same pattern family; each member is re-parented onto the pattern's "

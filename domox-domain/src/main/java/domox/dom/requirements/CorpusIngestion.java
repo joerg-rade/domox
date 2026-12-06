@@ -22,11 +22,10 @@ import domox.util.TextFilter;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.causeway.applib.annotation.*;
 import org.apache.causeway.applib.services.repository.RepositoryService;
 import org.apache.causeway.applib.value.Clob;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,9 +49,8 @@ import java.util.Set;
 @Named(DomainModule.NAMESPACE + ".CorpusIngestion")
 @DomainService
 @Priority(PriorityPrecedence.EARLY)
+@Slf4j
 public class CorpusIngestion {
-
-    private static final Logger log = LoggerFactory.getLogger(CorpusIngestion.class);
 
     /**
      * Title of the single Corpus that groups all UC* use-case documents.
