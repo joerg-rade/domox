@@ -115,3 +115,17 @@ When designing domain models, schemas, or business logic using this skill:
 3. **Wrap Primitives in Quantities & Observations:** Convert raw metrics, currencies, and timestamps into `Quantity`, `Time Period`, and `Observation` structures.
 
 4. **Enforce Immutable Audit Trails:** Replace mutable balances with double-entry `Transactions` and apply bitemporal tracking wherever historical accuracy matters.
+
+## 9. The pattern catalogue (this repository's normalisation rules)
+
+A few of the patterns above are applied to *this repository's* model by code, and the machine-readable
+list of them is served at `domox://skills/pattern-catalogue` — the same file the normalisation pipeline
+reads, so the guidance here and the rule that runs cannot disagree. Read it before authoring a pattern
+by hand:
+
+* a pattern marked `mechanical = true` (today P11, `ServiceType`) is **already applied** by
+  `SkillNormalisation` — do not re-create it;
+* a pattern marked `mechanical = false` (today P10, `PetState`) needs a **judgement** — the
+  discriminator is an open-ended adjective, so no rule can decide it. Write it with the
+  `createClassCandidate` / `createGeneralization` / `createAssociation` MCP tools, guided by the
+  catalogue's `root`, `archetype`, `host` and `association` keys.

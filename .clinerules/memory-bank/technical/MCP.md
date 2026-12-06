@@ -130,6 +130,7 @@ client renders rather than escapes it.
 | Skill (`id` = prompt name) | Classpath file | Resource URI |
 |---|---|---|
 | `analysis-patterns` | `mcp/skills/analysis-patterns.md` | `domox://skills/analysis-patterns` |
+| `pattern-catalogue` | `domox-domain/src/main/resources/domox/patterns/pattern-catalogue.md` | `domox://skills/pattern-catalogue` |
 | `ddd` | `mcp/skills/ddd.md` | `domox://skills/ddd` |
 | `identify-subdomains` | `mcp/skills/identify-subdomains.md` | `domox://skills/identify-subdomains` |
 | `identify-subdomains/identification-catalogue` | `mcp/skills/identify-subdomains-identification-catalogue.md` | `domox://skills/identify-subdomains/references/identification-catalogue` |
@@ -137,10 +138,16 @@ client renders rather than escapes it.
 
 **Each skill is served twice, and the two must agree.** A skill class declares an `@McpPrompt` and an
 `@McpResource` whose methods both read the *same* file (through `McpSkills#read`), because clients differ
-in what they will fetch — a prompt is user-invokable context, a resource is addressable by URI. The
-catalogue is the one exception: it is a *reference* of the identify-subdomains skill, so it is served as
-a second **resource** only — which is also what makes the relative link inside that skill resolve on the
-endpoint.
+in what they will fetch — a prompt is user-invokable context, a resource is addressable by URI. Two
+entries are served as a **resource only**, because each is a *reference* to consult rather than a
+prompt to invoke: the identification catalogue (a reference of the identify-subdomains skill — which is
+also what makes the relative link inside that skill resolve on the endpoint) and the **pattern
+catalogue**. The pattern catalogue is the one skill whose file lives outside
+`domox-webapp/src/main/resources`: it ships in `domox-domain` (at
+`domox-domain/src/main/resources/domox/patterns/pattern-catalogue.md`) because its reader,
+`SkillNormalisation`, is a domain service and a domain module cannot read a webapp resource. A
+dependency's classpath resource is on this module's classpath too, so the same `McpSkills#read` serves
+it; the path is owned by `PatternCatalogue#RESOURCE` rather than repeated.
 
 **The combined endpoint is the concatenation, not a second copy.** `DomainModelingSkillsMcp` publishes
 `domain-modeling-skills` (a prompt, and the `domox://skills` resource): `McpSkills#readAll()`, every file

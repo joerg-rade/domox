@@ -16,6 +16,7 @@ import org.springaicommunity.mcp.annotation.McpPrompt;
 import org.springaicommunity.mcp.annotation.McpResource;
 import org.springframework.core.io.ClassPathResource;
 
+import domox.webapp.mcp.AnalysisPatternsMcp;
 import domox.webapp.mcp.DddMcp;
 import domox.webapp.mcp.DomainModelingSkillsMcp;
 import domox.webapp.mcp.EnterpriseDomainModelingMcp;
@@ -68,7 +69,9 @@ class DomainModelingSkillsMcpTest {
                     "Cohesion cues"),
             new Skill("mcp/skills/enterprise-domain-modeling.md", "enterprise-domain-modeling",
                     "enterprise-domain-modeling", "domox://skills/enterprise-domain-modeling", 4_000,
-                    "Hay & Silverston"));
+                    "Hay & Silverston"),
+            new Skill("domox/patterns/pattern-catalogue.md", "pattern-catalogue", null,
+                    "domox://skills/pattern-catalogue", 1_000, "Analysis-pattern catalogue"));
 
     /** The classes carrying the new members. */
     private static final List<Class<?>> CLASSES = List.of(
@@ -136,6 +139,14 @@ class DomainModelingSkillsMcpTest {
                         .isEqualTo("text/markdown"));
     }
 
+    /** The pattern catalogue is a resource on the analysis-patterns class, with no prompt of its own. */
+    @Test
+    void thePatternCatalogue_isDeclaredAsAResourceOnly() {
+        assertThat(promptNames(AnalysisPatternsMcp.class)).containsExactly("analysis-patterns");
+        assertThat(resourceUris(AnalysisPatternsMcp.class)).containsExactlyInAnyOrder(
+                "domox://skills/analysis-patterns", "domox://skills/pattern-catalogue");
+    }
+
     // --- the two members of a skill serve one payload, so they cannot disagree ---
 
     @Test
@@ -157,6 +168,13 @@ class DomainModelingSkillsMcpTest {
 
         final var all = new DomainModelingSkillsMcp();
         assertThat(all.domainModelingSkillsPrompt()).isEqualTo(all.domainModelingSkillsResource());
+    }
+
+    /** The catalogue resource reads the domain's own copy, so the served text cannot drift from it. */
+    @Test
+    void thePatternCatalogueResource_readsTheDomainResource() throws IOException {
+        assertThat(new AnalysisPatternsMcp().patternCatalogueResource())
+                .isEqualTo(read("domox/patterns/pattern-catalogue.md"));
     }
 
     // --- the combined endpoint is the concatenation of the individual ones ---

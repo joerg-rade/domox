@@ -9,6 +9,8 @@ import org.springaicommunity.mcp.annotation.McpResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import domox.dom.crc.service.PatternCatalogue;
+
 /**
  * Serves the Martin Fowler <em>Analysis Patterns</em> guidance to LLM clients over MCP
  * (Model Context Protocol).
@@ -68,10 +70,33 @@ public class AnalysisPatternsMcp {
     }
 
     /**
+     * The <b>pattern catalogue</b> — the machine-readable half of the analysis-pattern vocabulary,
+     * which the normalisation pipeline reads and an agent authors judgement patterns from.
+     *
+     * <p>It ships in {@code domox-domain} (its reader, {@code SkillNormalisation}, is a domain service
+     * and cannot read a webapp resource), which is still on this module's classpath, so the path is
+     * owned by {@link PatternCatalogue#RESOURCE} rather than repeated here.  Served as a
+     * <em>resource</em> only: it is a reference to consult, not a prompt to invoke.</p>
+     */
+    @McpResource(
+            uri = "domox://skills/pattern-catalogue",
+            name = "pattern-catalogue",
+            title = "Analysis-pattern catalogue",
+            description = "The normalisation patterns (P10/P11) with the keys the pipeline and the authoring tools read (Markdown).",
+            mimeType = "text/markdown")
+    public String patternCatalogueResource() throws IOException {
+        return read(PatternCatalogue.RESOURCE);
+    }
+
+    /**
      * Reads the skill text from the classpath, so the bundled copy is the only source of truth.
      */
     private String skillText() throws IOException {
-        try (InputStream in = new ClassPathResource(RESOURCE).getInputStream()) {
+        return read(RESOURCE);
+    }
+
+    private static String read(final String path) throws IOException {
+        try (InputStream in = new ClassPathResource(path).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

@@ -138,13 +138,48 @@ role noun, so a vocabulary test collapses them. The rest is not:
 
 | Residual | Why it is not mechanical | Recommendation |
 |---|---|---|
-| `AdoptablePet`, `AggressivePet`, `CurrentPet`, `IneligiblePet`, `SuitablePet`, `UnwellPet`, … | These are **states** of a `Pet`, not subtypes — but the discriminator is an *adjective* (`Aggressive`, `Unwell`) and there is no closed vocabulary for one. Rejecting them would be a curation judgement, not a rule. | A future **P10**: `PetState` / `PetQualification` as an `Observation` of a `Pet`. Needs a judgement per class. |
-| `AnxiousService`, `BoardingService`, … | Same shape: the compound is a *kind of service*, which is a `Description` (`ServiceType`), not a subclass. | A future **P11**: `ServiceType` as a `DESCRIPTION`. |
+| `AdoptablePet`, `AggressivePet`, `CurrentPet`, `IneligiblePet`, `SuitablePet`, `UnwellPet`, … | These are **states** of a `Pet`, not subtypes — but the discriminator is an *adjective* (`Aggressive`, `Unwell`) and there is no closed vocabulary for one. Rejecting them would be a curation judgement, not a rule. | **Resolved 2026-12-06 as P10** — `PetState` as an `Observation` (`MOMENT_INTERVAL`) of a `Pet`, applied by the agent over MCP. See §6.1. |
+| `AnxiousService`, `BoardingService`, … | Same shape: the compound is a *kind of service*, which is a `Description` (`ServiceType`), not a subclass. | **Resolved 2026-12-06 as P11** — `ServiceType` as a `DESCRIPTION`, applied by `SkillNormalisation` (Phase 2e). See §6.1. |
 | `Type --\|> Age` and other one-member edges | Only one end is a pattern member, so flattening leaves them. | Falls out of P10/P11. |
 | P8 / P9 (the `ResponsibilityParameter` axis) | Not pattern normalisation at all — extraction scope and review gating. | `ANALYSIS_PATTERNS_REVIEW.md` §8; **both are implemented and reconciled 2026-11-30** — P8 in `CandidateFactory` (a parameter comes from the operation's *own* creating match), P9 in `ResponsibilityCdd.toPlantUmlString()` (only `approvedParameters()` render). See `DECISIONS.md` §2.3. |
 
 Recording the residual is part of the deliverable: a plan that silently stops at P7 would read as if
 the subtype explosion were fixed.
+
+### 6.1 P10 and P11 — the residual, resolved (2026-12-06)
+
+The residual above was closed with a **hybrid, catalogue-driven** design: one machine-readable
+catalogue, two appliers.
+
+| | P11 — `ServiceType` | P10 — `PetState` |
+|---|---|---|
+| **Kind** | *mechanical* (a closed head-noun vocabulary) | *judgement* (open-ended adjectives) |
+| **Applied by** | `SkillNormalisation` — Phase 2e of `CorpusIngestion#reanalyzeAll` | the agent, over MCP |
+| **Root** | `ServiceType`, a `DESCRIPTION` | `PetState`, a `MOMENT_INTERVAL` |
+| **Shape** | each `*Service` **compound** re-parented onto `ServiceType`; the old `*Service --\|> Service` edges flattened | `PetState` linked to `Pet` by an association (`Pet has PetState`); the `*Pet` state classes rejected (`WRONG_CANDIDATE_TYPE`) |
+| **Home** | `Core` (the pattern descriptions are shared concepts) | — |
+
+**One catalogue, two appliers.** The catalogue is
+`domox-domain/src/main/resources/domox/patterns/pattern-catalogue.md` — a Markdown file whose fenced
+`properties` block is the machine-readable half, parsed by `PatternCatalogue`. It ships in the
+**domain** because its mechanical reader (`SkillNormalisation`) is a domain service and a domain module
+cannot read a webapp resource; it is served over MCP as `domox://skills/pattern-catalogue` (mirroring
+the identification catalogue), so the guidance an agent is given and the rule the pass runs cannot
+drift.
+
+**Why the two halves differ, and why that is not a compromise.** A pattern is *mechanical* exactly when
+its members are recognised by a closed vocabulary (a head noun: `*Service`), and a *judgement* exactly
+when the discriminator is open-ended (an adjective: `Aggressive`, `Unwell`, `Adoptable`). The first can
+be a rule and must be a pipeline phase (only code survives a wipe); the second cannot be a rule at all,
+so the decision is written down by the agent — with `ModelAuthoringMcpTools#createClassCandidate` /
+`#createGeneralization` / `#createAssociation`, three thin wrappers over the existing domain services.
+The durability tension is stated plainly: a mechanical pattern survives a re-derivation because it is
+code; an agent-created P10 row is a *decision* and must be re-run (or carried over by identity key)
+after a wipe.
+
+**The base concept is deliberately left alone.** P11 re-parents the `*Service` **compounds** onto
+`ServiceType`, but not the bare `Service` (the catalogue's `base`): `ServiceType` *describes* services,
+so re-parenting the concept onto its own description would invert the relationship.
 
 ## 7. Validation harness
 
@@ -173,6 +208,15 @@ creating duplicates.
 - [x] Wave 4 — run live, re-measured, numbers in §9
 - [x] Wave 4 — residual decided and recorded in §6
 - [x] Housekeeping — the change set is committed (2026-11-30); `git status` is clean.
+- [x] Wave 5 — **P11** (`ServiceType`, mechanical): `PatternCatalogue` + the catalogue resource +
+      `SkillNormalisation` (Phase 2e of `CorpusIngestion#reanalyzeAll`) + `PatternCatalogueTest` /
+      `SkillNormalisationTest`
+- [x] Wave 5 — **P10** (`PetState`, judgement): `ModelAuthoringMcpTools` (`listPatternCatalogue` /
+      `createClassCandidate` / `createGeneralization` / `createAssociation`) +
+      `ModelAuthoringMcpToolsIntegTest`
+- [x] Wave 5 — the catalogue served over MCP (`AnalysisPatternsMcp` resource +
+      `McpSkills#PATTERN_CATALOGUE`), guarded by `DomainModelingSkillsMcpTest`
+- [x] Wave 5 — decisions recorded in `DECISIONS.md` §2.4; see §6.1
 
 ## 9. Measured effect (live `domox` schema, 2026-11-30)
 

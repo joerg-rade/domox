@@ -9,6 +9,7 @@ import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
 import domox.dom.crc.service.ModelSynthesis;
+import domox.dom.crc.service.SkillNormalisation;
 import domox.dom.nlp.Sentence;
 import domox.dom.rules.CandidateResolver;
 import domox.dom.rules.RuleMatches;
@@ -62,13 +63,15 @@ class CorpusIngestionTest {
     @Mock NlpPort nlpPort;
     @Mock RuleMatches ruleMatches;
     @Mock ModelSynthesis modelSynthesis;
+    @Mock SkillNormalisation skillNormalisation;
 
     private CorpusIngestion ingestion;
 
     @BeforeEach
     void setUp() {
         ingestion = new CorpusIngestion(repositoryService, corpora, documents, List.of(),
-                domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches, modelSynthesis);
+                domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches, modelSynthesis,
+                skillNormalisation);
     }
 
     @Test
@@ -104,7 +107,7 @@ class CorpusIngestionTest {
         final TypedDependencyRule rule = mock(TypedDependencyRule.class);
         final CorpusIngestion withRules = new CorpusIngestion(repositoryService, corpora, documents,
                 List.of(rule), domainModels, archetypeClassifier, candidateResolver, nlpPort, ruleMatches,
-                modelSynthesis);
+                modelSynthesis, skillNormalisation);
 
         final DomainModel model = new DomainModel();
         final Corpus corpus = stubCorpusLookup();
@@ -181,10 +184,10 @@ class CorpusIngestionTest {
     }
 
     /**
-     * Phase 2d is the reason P2–P5 survive a wipe: {@code reanalyzeAll} re-derives the model from the
-     * stored sentences, so if it did not normalise at the end, the next clean rebuild would lose the
-     * pattern abstractions entirely.  This pins the wiring, not the pass (that is
-     * {@code ModelSynthesisTest}'s job).
+     * Phase 2d+2e are the reason P2–P5 and P11 survive a wipe: {@code reanalyzeAll} re-derives the
+     * model from the stored sentences, so if it did not normalise at the end, the next clean rebuild
+     * would lose the pattern abstractions entirely.  This pins the wiring, not the passes (those are
+     * {@code ModelSynthesisTest}'s and {@code SkillNormalisationTest}'s job).
      */
     @Test
     void reanalyzeAllNormalisesTheModelAsItsLastPhase() {
@@ -196,6 +199,7 @@ class CorpusIngestionTest {
         when(document.getDomainModel()).thenReturn(model);
         when(domainModels.create()).thenReturn(model);
         when(modelSynthesis.synthesize(model)).thenReturn(ModelSynthesis.SynthesisReport.NOTHING);
+        when(skillNormalisation.normalise(model)).thenReturn(SkillNormalisation.SkillReport.NOTHING);
 
         // when
         final int reanalysed = ingestion.reanalyzeAll();
@@ -203,6 +207,7 @@ class CorpusIngestionTest {
         // then
         assertThat(reanalysed).isEqualTo(1);
         verify(modelSynthesis).synthesize(model);
+        verify(skillNormalisation).normalise(model);
     }
 
     /** The batch entry point visits every bundled {@code UC*.md} file. */

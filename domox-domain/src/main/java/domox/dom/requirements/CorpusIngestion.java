@@ -10,6 +10,7 @@ import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
 import domox.dom.crc.service.ModelSynthesis;
+import domox.dom.crc.service.SkillNormalisation;
 import domox.dom.nlp.Sentence;
 import domox.dom.rules.CandidateResolver;
 import domox.dom.rules.RuleMatches;
@@ -68,6 +69,7 @@ public class CorpusIngestion {
     private final NlpPort nlpPort;
     private final RuleMatches ruleMatches;
     private final ModelSynthesis modelSynthesis;
+    private final SkillNormalisation skillNormalisation;
 
     @Inject
     public CorpusIngestion(
@@ -80,7 +82,8 @@ public class CorpusIngestion {
             final CandidateResolver candidateResolver,
             final NlpPort nlpPort,
             final RuleMatches ruleMatches,
-            final ModelSynthesis modelSynthesis) {
+            final ModelSynthesis modelSynthesis,
+            final SkillNormalisation skillNormalisation) {
         this.repositoryService = repositoryService;
         this.corpora = corpora;
         this.documents = documents;
@@ -91,6 +94,7 @@ public class CorpusIngestion {
         this.nlpPort = nlpPort;
         this.ruleMatches = ruleMatches;
         this.modelSynthesis = modelSynthesis;
+        this.skillNormalisation = skillNormalisation;
     }
 
     /**
@@ -292,15 +296,20 @@ public class CorpusIngestion {
     }
 
     /**
-     * Phase 2d — <b>pattern normalisation</b> ({@link ModelSynthesis}).
+     * Phase 2d+2e — <b>pattern normalisation</b> ({@link ModelSynthesis}) then <b>skill
+     * normalisation</b> ({@link SkillNormalisation}).
      *
-     * <p>It runs <em>after</em> every document has been analysed, and once per model, for two
-     * reasons.  It is model-wide: the flatten step compares an edge's two ends against the vocabulary
-     * and the re-parent step must see every class before it can decide what is a member, so running
-     * it per document would do the same work N times and would normalise a half-built model on the
-     * first N−1 passes.  And it is the step that makes P2–P5 <em>durable</em>: the abstraction classes
-     * it declares are ordinary candidate rows, so without it a wipe-and-re-derive would lose the
-     * normalised model entirely.</p>
+     * <p>Both run <em>after</em> every document has been analysed, and once per model, for two
+     * reasons.  They are model-wide: the flatten steps compare an edge's two ends against a vocabulary
+     * and the re-parent steps must see every class before they can decide what is a member, so running
+     * them per document would do the same work N times and would normalise a half-built model on the
+     * first N−1 passes.  And they are the steps that make P2–P5 and P11 <em>durable</em>: the
+     * abstraction classes they declare are ordinary candidate rows, so without them a wipe-and-re-derive
+     * would lose the normalised model entirely.</p>
+     *
+     * <p><b>Order is load-bearing.</b>  The Fowler abstractions (Phase 2d) are declared first, so the
+     * {@code Core} sub-domain exists before the skill pass homes its own root there; and within each
+     * pass, flattening runs before re-parenting.</p>
      *
      * <p>Models are collected by <b>identity</b>: all the documents of a corpus share one
      * {@link DomainModel}, and a re-analysis pass must not synthesise the same row twice because two
@@ -316,6 +325,7 @@ public class CorpusIngestion {
         }
         for (final DomainModel model : models) {
             log.info("Phase 2d — {} (model #{})", modelSynthesis.synthesize(model).summary(), model.getId());
+            log.info("Phase 2e — {} (model #{})", skillNormalisation.normalise(model).summary(), model.getId());
         }
     }
 
