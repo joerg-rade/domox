@@ -130,7 +130,9 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   `curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/` and
   `docker ps --format '{{.Names}} {{.Status}}'`. NEVER boot a second instance against the same
   Postgres: the shared `domox.SEQ_GEN` sequence makes parallel boots fail with
-  `seq_gen already exists`.
+  `seq_gen already exists`. That **same line** also appears as a benign EclipseLink-4002 DDL warning on a
+  healthy *single* boot (the sequence already exists) — a boot that reaches `Started Application` is fine,
+  so do not investigate it; only a *second concurrent* instance against the same Postgres makes it fatal.
 - **Docker services: restart policy, healthchecks, the named DB volume, copying a volume's data** →
   `.clinerules/memory-bank/technical/DOCKER.md` (why all four services carry `restart: unless-stopped`,
   why healthchecks and volume mounts are create-time only, and the stop-copy-verify recipe that seeded
@@ -192,13 +194,15 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   who-calls-what — the IDE's call hierarchy, not text search).
   `grep -rn` + `find` still work, but a session that used 31 greps and 11 finds and **zero**
   `search_codebase` calls spent more turns on locating code than it needed to. Keep the pattern
-  **selective**: a bare punctuation char or a common word fills the ~48 KB cap and answers nothing — the
-  worst measured offender is the unanchored `Node` (**101.6 KB**, the 2026-12-03 session's single largest
-  result: it matches `ClassDiagram.kt`, the D3 client *and* the Jena adapter), `class` is the same trap,
-  and `dddArchetype` filled it again (a ~99 KB batch of its case-variants — it is a JPA column, a Java
-  field *and* a SQL literal, so a query listing them is one branch written three times; write it once);
-  anchor it instead (`\bLegend\b`, or two alternatives), and for who-calls-what go straight to `search_symbol` →
-  `analyze_calls`, which return locations rather than file bodies.
+  **selective**: a bare punctuation char, a common word, or any **model-vocabulary noun** fills the ~48 KB
+  cap and answers nothing. The **class** is the trap, not the named instances: a word that is at once a JPA
+  column, a Java field *and* a SQL literal (`classType`, `dddArchetype`, `Node`, `class`) lives in code,
+  docs and SQL alike, so a bare or case-variant query (`classType` **and** `ClassType`, or
+  `dArchetype|CoadArchetype|coadArchetype`) is one branch written three times — the 2026-12-07 session spent
+  ~250 KB on six such queries, four hitting the 100-result cap (`classType` bare, 41 KB, **twice**;
+  `dArchetype` variants, 48 KB, truncated). Anchor it (`\bclassType\b`, or two alternatives), and for a
+  **symbol** — `class ModelConsistency`, `class ClassCdd` — go straight to `search_symbol` (locations, not
+  file bodies), then `analyze_calls` for who-calls-what.
 - **Re-reading a file you have already read or edited → read the *region*, not the whole file.** The
   hot files of a task family are the large ones, and that is where the whole-file default costs most:
   the 2026-12-02 retro's session spent **11.7 MB on 450 `read_files` calls** (vs 5.0 MB from all 911
@@ -209,7 +213,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   path right the first time**: a wrong path costs a whole call — 15 of that session's 37 `LayoutPort.java`
   reads went to `…/java/domox/dom/LayoutPort.java` (a doubled `dom/` segment) before the real
   `…/java/domox/port/LayoutPort.java` was used, so confirm the path from a search hit rather than
-  assembling it from memory.
+  assembling it from memory. **The model-consistency hot set is the worst offender for this task family**:
+  `ModelConsistency.java`, `ClassType.java`, `ClassArchetypeClassifier.java` and
+  `scripts/check-archetype-consistency.sh` were each read whole 4–6 times in the 2026-12-07 session
+  (`ClassType.java`, a small enum, six times) — read the method you are editing, not the file.
 - **IDE (JetBrains) MCP tools** → always pass `projectPath=/home/jrade/projects/domox`, otherwise they
   fail with "Unable to determine the target project".
   **Compile and lint with the IDE, not Maven.** `mvn test-compile` was run **15×** in the 2026-12-03
