@@ -7,6 +7,7 @@ import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DomainModel;
+import domox.dom.crc.model.ModelConsistency;
 import domox.dom.crc.model.PatternAbstraction;
 import domox.dom.crc.model.PatternVocabulary;
 import domox.dom.crc.model.ReviewRationale;
@@ -150,6 +151,13 @@ public class ModelSynthesis {
             final SynthesisReport report = synthesize(model);
             log.info("Pattern normalisation of model #{}: {}", model.getId(), report.summary());
             summary.append(report.summary()).append('\n');
+            // The synthesis re-parents members onto the abstractions it declares, so reconcile the
+            // DDD archetypes its new generalizations left disagreeing (Phase 2f, as in CorpusIngestion).
+            final int corrections = ModelConsistency.reconcileDddArchetypes(model);
+            if (corrections > 0) {
+                log.info("Reconciled {} class archetype(s) with their inheritance (model #{})",
+                        corrections, model.getId());
+            }
         }
         return summary.toString();
     }

@@ -46,11 +46,14 @@ of the change.
 
 | ID | Area | Issue (one line) | Pri | Effort | Risk |
 |---|---|---|---|---|---|
+| **TODO-34** | Model | Review the 240 classes Phase 2f reclassified — confirm each generalization is a true IS-A, not described-by (Option C) | P2 | M | Low |
 | **TODO-27** | Capability | Event-detection rules (`EVENTS.md`) not implemented — scope decision first | P3 | L | Low |
 | **TODO-25** | Capability | Pattern catalogue (Phase 2) + completion tools (Phase 3) not implemented; gist grounding *is* done | P3 | L | Low |
 | **TODO-26** | Capability | "Suggest missing model elements" — DoMoX only reviews what it extracted | P3 | XL | Low |
 
-**Count.** 3 open items, all **P3** — the model, the pipeline and the diagram have no open defect.
+**Count.** 4 open items — **TODO-34** (P2, a review) and three P3 capabilities. No open *defect*: the
+DDD archetype contradiction was reconciled on 2026-12-07 (Phase 2f, `DECISIONS.md` §2.4) and is now
+guarded by `scripts/check-archetype-consistency.sh`.
 
 **Closed since the last revision (2026-12-06).** TODO-33 (P11 `ServiceType`) and TODO-32 (P10
 `PetState`) are **done** — implemented as the catalogue-driven hybrid described in
@@ -64,6 +67,25 @@ further pattern is added.
 
 Each entry names the document that owns it, what is open, the failure it lets through, the concrete
 improvement, and the condition that closes it.
+
+#### TODO-34 — Confirm the Phase 2f reclassifications are true IS-A edges · P2 · M · Risk Low
+
+- **Source:** `.clinerules/d3-diagram.md` (the `<<stereotype>>` / reconciliation bullet); `DECISIONS.md`
+  §2.4 (2026-12-07).
+- **Open:** Phase 2f reconciled the model by making every class take the archetype of the super-class it
+  inherits from (**inheritance beats shape**, `ENTITY` dominates). On the real model this reclassified
+  **240** classes — chiefly the pattern-member families (`*Service --|> ServiceType`,
+  `*Product --|> ProductType`, `Provider/Owner/Store --|> PartyRole/Party`) — which is mechanically
+  consistent but assumes each such edge is a genuine **IS-A**. Some may be a *described-by* / type-instance
+  relation the model rendered as inheritance; those should be re-modelled (a plain `ASSOCIATION`, or a
+  shared `IMPLEMENTATION` interface) rather than papered over by the archetype.
+- **Risk if skipped:** none functional — the model is consistent and the guardrail is green. The residual
+  risk is that an edge that is *not* an IS-A carries a `<<stereotype>>` it should not.
+- **Area of improvement:** review the reclassified edges (the families are the place to look), and for each
+  that is not a true IS-A, re-model it — **Option C** of the archetype fix. The mechanical half (this
+  session) is done; this is the domain judgement half.
+- **Done when:** every cross-archetype-prone family has been reviewed and each non-IS-A edge re-modelled or
+  confirmed as a true IS-A.
 
 #### TODO-27 — Event-detection rules not implemented · P3 · L · Risk Low
 

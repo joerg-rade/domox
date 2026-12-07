@@ -244,19 +244,22 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 14 steps (schema drift, layout XML, script
-syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift, enforcer rules by
+Quick checks after a change: run `bash scripts/check.sh` — all 15 steps (schema drift, archetype consistency,
+layout XML, script syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon
+glyphs, doc drift, enforcer rules by
 execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, four
 headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). That is what
-CI runs in `.github/workflows/ci.yml` plus two local-only steps (schema drift, doc drift). Two cheaper tiers:
-`bash scripts/check.sh --units` — steps 1–11, the iteration gate: no browser, no running instance, no
-container, ~1 min; and `bash scripts/check.sh --quick` — the nine instant, Maven-free steps (drift, layout
+CI runs in `.github/workflows/ci.yml` plus three local-only steps (schema drift, archetype consistency, doc
+drift). Two cheaper tiers:
+`bash scripts/check.sh --units` — steps 1–12, the iteration gate: no browser, no running instance, no
+container, ~1 min; and `bash scripts/check.sh --quick` — the ten instant, Maven-free steps (drift, archetype
+consistency, layout
 XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift), which is
 what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
 step is one edit — this sentence's count is the only prose to update. The instance-facing steps (the four
 renders, the webjar probe) hit **whatever answers on :8080**: a stale build passes them, so restart
 (`bash scripts/run-app.sh`) if the app itself changed. And skip `--units` if a full run is coming anyway —
-it repeats steps 1–11.
+it repeats steps 1–12.
 
 # Shell Execution Formatting Rules
 

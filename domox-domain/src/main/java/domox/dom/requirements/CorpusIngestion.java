@@ -7,6 +7,7 @@ import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
+import domox.dom.crc.model.ModelConsistency;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
 import domox.dom.crc.service.ModelSynthesis;
@@ -199,6 +200,24 @@ public class CorpusIngestion {
         // create additional AttributeCdd candidates so the user can review both.
         // Resolution is scoped to the candidates touched by this document.
         candidateResolver.resolve(domainModel, candidates);
+
+        // Phase 2f: reconcile the DDD archetypes with the inheritance the model now draws — a class
+        // that inherits from an entity *is* an entity, whatever its own shape suggested.  Idempotent,
+        // so running it per document is safe; it is what keeps the model from drawing an is-a edge
+        // across two differing archetypes (see ModelConsistency).
+        reconcileDddArchetypes(domainModel);
+    }
+
+    /**
+     * Phase 2f — reconciles the model's DDD archetypes with its generalizations
+     * ({@link ModelConsistency#reconcileDddArchetypes}) and logs what changed.
+     */
+    private void reconcileDddArchetypes(final DomainModel model) {
+        final int corrections = ModelConsistency.reconcileDddArchetypes(model);
+        if (corrections > 0) {
+            log.info("Phase 2f — reconciled {} class archetype(s) with their inheritance (model #{})",
+                    corrections, model.getId());
+        }
     }
 
     /**
@@ -294,6 +313,29 @@ public class CorpusIngestion {
     }
 
     /**
+     * Reconciles <b>every</b> model's DDD archetypes with the inheritance it draws — Phase 2f on its
+     * own, without re-running the analysis pipeline.
+     *
+     * <p><b>Why it exists.</b>  Phase 2f was added to {@link #analyzeDocument} after the model had
+     * already been derived, so an existing model carries the contradictions a fresh derivation would
+     * never produce (a {@code <<Value Object>>} inheriting an {@code <<Entity>>}).  This is the
+     * one-shot fix for that data — the same pass the pipeline now runs — and it is idempotent: a
+     * reconciled model reports {@code 0}.</p>
+     *
+     * @return the number of classes whose archetype was corrected, across all models
+     */
+    @Action(semantics = SemanticsOf.IDEMPOTENT)
+    @ActionLayout(named = "Reconcile DDD Archetypes")
+    public int reconcileAllDddArchetypes() {
+        int corrections = 0;
+        for (final DomainModel model : repositoryService.allInstances(DomainModel.class)) {
+            corrections += ModelConsistency.reconcileDddArchetypes(model);
+        }
+        log.info("Phase 2f — reconciled {} class archetype(s) across all models.", corrections);
+        return corrections;
+    }
+
+    /**
      * Phase 2d+2e — <b>pattern normalisation</b> ({@link ModelSynthesis}) then <b>skill
      * normalisation</b> ({@link SkillNormalisation}).
      *
@@ -324,6 +366,9 @@ public class CorpusIngestion {
         for (final DomainModel model : models) {
             log.info("Phase 2d — {} (model #{})", modelSynthesis.synthesize(model).summary(), model.getId());
             log.info("Phase 2e — {} (model #{})", skillNormalisation.normalise(model).summary(), model.getId());
+            // Phase 2f — the synthesis just declared abstractions and re-parented their members, so
+            // the archetypes its new generalizations left disagreeing must be reconciled again.
+            reconcileDddArchetypes(model);
         }
     }
 

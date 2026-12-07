@@ -3,9 +3,9 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 14 steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–11: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
-#   bash scripts/check.sh --quick    # the nine instant, Maven-free steps: schema drift + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift (what the pre-commit hook runs)
+#   bash scripts/check.sh            # all 15 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–12: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh --quick    # the ten instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
 # schema-drift guardrail applies. Steps that cannot run right now (e.g. the domox-db container
@@ -52,6 +52,25 @@ if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx domox-db; then
   if bash scripts/check-schema-drift.sh; then ok "no drift"; else bad "drift detected"; fi
 else
   skip "container 'domox-db' not running (docker start domox-db) — drift check can't run"
+fi
+
+# --- Archetype consistency (DDD model-consistency guardrail, live dev DB) -------------
+# A class's DDD archetype is derived from its own shape and an edge's kind from the edge alone, so
+# nothing cross-checks them — the model drew a <<Value Object>> as a kind of <<Entity>> and every
+# other guardrail stayed green.  The rule lives in ModelConsistency (offline: ModelConsistencyTest);
+# this step runs the SAME rule as SQL over the live model.  A dev-DB guardrail like schema drift, so
+# it needs no Maven and belongs in --quick; it skips (never fails) when the container is down.
+step "Archetype consistency (no material generalization crosses two DDD archetypes)"
+ACOUT=$(bash scripts/check-archetype-consistency.sh 2>&1); AC_RC=$?
+if [ $AC_RC -eq 0 ]; then
+  printf '%s\n' "$ACOUT" | sed 's/^/    /'
+  ok "no material generalization crosses two DDD archetypes"
+elif [ $AC_RC -eq 2 ]; then
+  printf '%s\n' "$ACOUT" | sed 's/^/    /'
+  skip "live model not reachable (domox-db not running) — consistency not checked"
+else
+  printf '%s\n' "$ACOUT" | sed 's/^/    /'
+  bad "a material generalization crosses two DDD archetypes (see above)"
 fi
 
 # --- Layout-XML structure (instant, Maven-free) --------------------------------------
@@ -286,9 +305,9 @@ else
 fi
 
 # --- `--units`: the iteration gate — everything except the browser/instance/container steps ----------
-# Steps 1–10 (drift, layout XML, script syntax, Java imports, port wiring, dependency alignment, mermaid,
-# doc drift, enforcer, unit tests + the offline UML payload report) are what a change to the domain or a
-# view model
+# Steps 1–12 (drift, archetype consistency, layout XML, script syntax, Java imports, port wiring,
+# dependency alignment, mermaid, class-icon glyphs, doc drift, enforcer, unit tests + the offline UML
+# payload report) are what a change to the domain or a view model
 # needs, and they need no browser, no running instance and no container.  Before this tier existed the only
 # cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — four
 # headless Chromium renders, a probe against a running app and a Testcontainers boot, ~4 min in all.
