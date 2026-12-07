@@ -57,6 +57,7 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   `domain-modeling-skills` (all of them in one payload). *Using* the review tools is the runbook above,
   not this.
 - **Domain-modeling (CRC) extraction rules** → `.clinerules/crc_domain_modeling_guide.md` (full guide: `docs/domain-modeling/crc-guide.md`)
+- **Reviewing the model *by hand* (the human half of the review pipeline)** → `docs/domain-modeling/reviewer-guide.md` — what each review step decides, the Causeway-UI ↔ MCP decision table, the required reason and the `WRONG_CANDIDATE_TYPE`/`NOT_RELEVANT` boundary, and the `Offering` bounded-context two-step. The *agent* path is the `review-and-assemble-model` skill above; this is the same gate for a person.
 - **Run the app & confirm boot** → use `bash scripts/run-app.sh [--spring.args…]`. It does the three
   things that are easy to get wrong, in order: (1) `install`s `domox-domain`/`domox-adapter` into
   `~/.m2` first, (2) starts `spring-boot:run` with the **REPO ROOT** as the working directory
