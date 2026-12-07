@@ -23,8 +23,10 @@ import domox.dom.crc.model.ClassCdd
 import domox.dom.crc.model.CollaboratorCdd
 import domox.dom.crc.model.DomainModel
 import domox.dom.crc.model.ModelContent
+import domox.dom.crc.model.ResponsibilityCdd
 import domox.dom.crc.model.SubDomainClassification
 import domox.dom.rdf.UmlDiagramLayout
+import java.util.Locale
 
 /**
  * Assembles the model's class diagrams — as PlantUML text and as the graph the D3 panel draws — from the
@@ -147,14 +149,14 @@ class ClassDiagram {
     /** The whole model as a graph — what {@link #build} renders, which has no stored geometry of its own. */
     fun graph(dm: DomainModel): Graph {
         val included = ModelContent.includedClasses(dm)
-        val edges = edgesOf(dm, included.toSet())
+        val edges = edgesOf(dm, included)
         return Graph(titleOf(dm, "whole model"), nodesOf(included, edges), edges)
     }
 
     /** The filtered model as a graph — what {@link #buildFiltered} renders; see it for what "filtered" means. */
     fun graphFiltered(dm: DomainModel): Graph {
         val included = ModelContent.filteredClasses(dm)
-        val edges = edgesOf(dm, included.toSet())
+        val edges = edgesOf(dm, included)
         return Graph(titleOf(dm, "filtered model"), nodesOf(included, edges), edges)
     }
 
@@ -162,7 +164,7 @@ class ClassDiagram {
     fun graphForSubDomain(dm: DomainModel, subDomainName: String?): Graph {
         val included = subDomainClasses(dm, subDomainName)
         val wanted = subDomainName?.trim() ?: ""
-        val edges = edgesOf(dm, included.toSet())
+        val edges = edgesOf(dm, included)
         return Graph(
             titleOf(dm, if (wanted.isEmpty()) "sub-domain (unnamed)" else "sub-domain $wanted"),
             nodesOf(included, edges),
@@ -217,6 +219,9 @@ class ClassDiagram {
                 // of its body states its own class, and the icon is a class's own (see `nodesOf`).
                 null,
                 null,
+                // A package lists no operations, so it has no operation line to split: its body lines are
+                // its `contents`, each already carrying its own class row (see the `Node.Content` javadoc).
+                emptyList(),
             )
         }
         val edges = overview.edges.entries.map { entry ->
@@ -449,14 +454,22 @@ class ClassDiagram {
     private fun nodesOf(
         included: List<ClassCdd>,
         edges: List<UmlDiagramLayout.Edge>,
-    ): List<UmlDiagramLayout.Node> =
-        orderByConnectivity(
+    ): List<UmlDiagramLayout.Node> {
+        // The classes a method's argument or return type can name — built once, the way the argument-type
+        // edges match a type to a class (trimmed, case-insensitively), so a type and an edge agree about
+        // which class a name means.
+        val classesByName = classesByName(included)
+        return orderByConnectivity(
             included
                 .filter { !it.candidateName.isNullOrEmpty() }
                 .sortedWith(compareBy({ nameOf(it) }, { it.candidateName })),
             edges,
         )
             .map {
+                // Each operation line, split so the method name and each argument type can be their own
+                // click-through.  The plain strings the geometry reads are the pieces concatenated, so the
+                // box is sized for exactly the line the client draws.
+                val methods = methodLines(it, classesByName)
                 UmlDiagramLayout.Node(
                     it.candidateName,
                     it.candidateName,
@@ -465,7 +478,7 @@ class ClassDiagram {
                     // did; the lines are the export's own rendering, so the two cannot disagree about
                     // what a class contains.
                     it.approvedAttributeLines(),
-                    it.approvedResponsibilityLines(),
+                    methods.map { line -> line.text() },
                     it.classType.label,
                     it.classType.cssColor,
                     // The DDD identity the class was classified as, drawn as a `<<stereotype>>` above the
@@ -483,8 +496,121 @@ class ClassDiagram {
                     // icon simply draws none.
                     it.icon?.faName,
                     it.icon?.glyphHex(),
+                    // The same operation lines, split — so the picture can make a method name and each
+                    // argument type a link, which the plain string above could not.
+                    methods,
                 )
             }
+    }
+
+    /**
+     * The diagram's classes keyed by name — trimmed and case-insensitively, the way the filter and the
+     * argument-type edges match a name to a class.  The first row wins, so a name two classes share is one
+     * target rather than a coin toss.
+     */
+    private fun classesByName(included: List<ClassCdd>): Map<String, ClassCdd> {
+        val byName = HashMap<String, ClassCdd>()
+        for (cls in included) {
+            val name = cls.candidateName
+            if (!name.isNullOrEmpty()) {
+                byName.putIfAbsent(name.trim().lowercase(Locale.ROOT), cls)
+            }
+        }
+        return byName
+    }
+
+    /**
+     * One class's approved operations, each split into the pieces the picture draws.
+     *
+     * <p>The pieces exist so a method name and each argument type can be their own click-through — a method
+     * name is a reference to the operation row itself, and an argument type to the class it names — which a
+     * single rendered string could not be.</p>
+     */
+    private fun methodLines(
+        cls: ClassCdd,
+        classesByName: Map<String, ClassCdd>,
+    ): List<UmlDiagramLayout.MethodLine> =
+        cls.approvedResponsibilities().map { operation -> methodLine(operation, classesByName) }
+
+    /**
+     * One operation as the pieces the picture draws, cut from the export's own rendering
+     * ({@code ResponsibilityCdd#toPlantUmlString()}) so the pieces concatenate back to exactly that line —
+     * which is what keeps the geometry (which reads the plain string) and the drawing (which reads the
+     * pieces) from disagreeing about what the line says.
+     *
+     * <p>The method name opens its own row (the operation's page); a parameter is its own name and its type
+     * (the type a link when it names a class in this diagram); the return type is a link on the same rule.
+     * Punctuation, a parameter's name, and a type that names no class ({@code void}, a primitive) are
+     * plain.</p>
+     */
+    private fun methodLine(
+        operation: ResponsibilityCdd,
+        classesByName: Map<String, ClassCdd>,
+    ): UmlDiagramLayout.MethodLine {
+        val line = operation.toPlantUmlString()
+        val open = line.indexOf('(')
+        val close = line.lastIndexOf(')')
+        if (open < 0 || close < open) {
+            // Not a signature the export produced (a hand-built or detached instance) — drawn as one plain
+            // piece rather than mis-split.
+            return UmlDiagramLayout.MethodLine(
+                listOf(UmlDiagramLayout.MethodLine.Segment(line)),
+            )
+        }
+        val pieces = ArrayList<UmlDiagramLayout.MethodLine.Segment>()
+        // The method name is a reference to the operation row itself — not the class the box stands for.
+        // `objectType` is read back from `@Named`, as a box's own is, because it is what the URL needs.
+        pieces.add(
+            UmlDiagramLayout.MethodLine.Segment(
+                line.substring(0, open), operation.objectType, operation.id,
+            ),
+        )
+        pieces.add(UmlDiagramLayout.MethodLine.Segment("("))
+        var separator = ""
+        for (parameter in operation.approvedParameters()) {
+            // The separator belongs to the parameter *after* the first, so no empty piece opens the list.
+            if (separator.isNotEmpty()) {
+                pieces.add(UmlDiagramLayout.MethodLine.Segment(separator))
+            }
+            separator = ", "
+            // Split the parameter's own rendering at its first ": " — so the piece before it is exactly
+            // what the export wrote (a null type stays the export's "null" rather than becoming empty).
+            val rendered = parameter.toPlantUmlString()
+            val colon = rendered.indexOf(": ")
+            if (colon < 0) {
+                pieces.add(UmlDiagramLayout.MethodLine.Segment(rendered))
+            } else {
+                pieces.add(UmlDiagramLayout.MethodLine.Segment(rendered.substring(0, colon + 2)))
+                pieces.add(typeSegment(rendered.substring(colon + 2), classesByName))
+            }
+        }
+        pieces.add(UmlDiagramLayout.MethodLine.Segment(")"))
+        // The return type, when the export wrote one: it follows the closing parenthesis as ": Ret".  A
+        // `void` (or blank) return type is written by nobody, so the line simply ends at the `)`.
+        val tail = line.substring(close + 1)
+        if (tail.isNotEmpty()) {
+            pieces.add(UmlDiagramLayout.MethodLine.Segment(": "))
+            pieces.add(typeSegment(tail.removePrefix(": "), classesByName))
+        }
+        return UmlDiagramLayout.MethodLine(pieces)
+    }
+
+    /**
+     * An argument or return type as a piece: a link to the class it names when that class is in the
+     * diagram, and plain text when it is not — a primitive, {@code void}, or a type the model never
+     * modelled as a class.  The text is the export's own, so the piece never renames what the line says.
+     */
+    private fun typeSegment(
+        type: String,
+        classesByName: Map<String, ClassCdd>,
+    ): UmlDiagramLayout.MethodLine.Segment {
+        val target = if (type.isBlank()) null else classesByName[type.trim().lowercase(Locale.ROOT)]
+        return if (target == null) {
+            UmlDiagramLayout.MethodLine.Segment(type)
+        } else {
+            UmlDiagramLayout.MethodLine.Segment(type, target.objectType, target.id)
+        }
+    }
 
     /**
      * Reorders the classes <em>inside each sub-domain band</em> so that classes which collaborate end up
@@ -592,10 +718,77 @@ class ClassDiagram {
 
     /**
      * The connectors of a class diagram: the model's material collaborations wholly inside it, in the order
-     * the model lists them.
+     * the model lists them, followed by the dependency connectors its operations' argument types imply.
+     *
+     * <p>The argument-type connectors are what stop a class the model only *uses* as a parameter from
+     * floating: the filtered view keeps such a class ({@link ModelContent#filteredClasses}) so its box is
+     * drawn, but a parameter is not a collaboration, so nothing joined that box to the class that uses it.</p>
      */
-    private fun edgesOf(dm: DomainModel, inModel: Set<ClassCdd>): List<UmlDiagramLayout.Edge> =
-        ModelContent.materialCollaborations(dm).mapNotNull { edgeOf(it, inModel) }
+    private fun edgesOf(dm: DomainModel, included: List<ClassCdd>): List<UmlDiagramLayout.Edge> {
+        val inModel = included.toSet()
+        val collaborations = ModelContent.materialCollaborations(dm).mapNotNull { edgeOf(it, inModel) }
+        return collaborations + argumentTypeEdges(dm, included, collaborations)
+    }
+
+    /**
+     * The dependency connectors an operation's <b>argument types</b> imply: one for each pair of a class
+     * and an argument-type class its approved operations take.
+     *
+     * <p>The filtered view keeps a class the model only uses as an argument type
+     * ({@link ModelContent#filteredClasses}) — the operation's signature renders the parameter, so the
+     * class is part of the model — but a parameter is not a collaboration, so nothing joined that box to
+     * the class that uses it.  It was drawn, and floating.  This reads the same "used as an argument type"
+     * the filter reads, from the same list — the model's own approved operations and their approved
+     * parameters ({@code model.responsibilityList} → {@link ResponsibilityCdd#approvedParameters()}) — and
+     * joins the two ends with a UML <b>dependency</b>, the notation for "uses", labelled with the
+     * operation's own name.</p>
+     *
+     * <p>An operation with no owning class, or one whose owning class is not in this diagram, is skipped;
+     * so is an argument type that names no class in the diagram, and a pair already joined by a
+     * collaboration.  The picture gains a line only where one is missing.  The pair is undirected for that
+     * check: a class related to another in either direction does not need a second line.  The class names
+     * are matched as the filter matches them — trimmed and case-insensitively.</p>
+     */
+    private fun argumentTypeEdges(
+        dm: DomainModel,
+        included: List<ClassCdd>,
+        collaborations: List<UmlDiagramLayout.Edge>,
+    ): List<UmlDiagramLayout.Edge> {
+        val byName = HashMap<String, ClassCdd>()
+        for (cls in included) {
+            val name = cls.candidateName
+            if (!name.isNullOrEmpty()) {
+                byName.putIfAbsent(name.trim().lowercase(Locale.ROOT), cls)
+            }
+        }
+        val joined = HashSet<String>()
+        for (edge in collaborations) {
+            joined.add(pairKey(edge.source(), edge.target()))
+        }
+        val emitted = HashSet<String>()
+        val edges = ArrayList<UmlDiagramLayout.Edge>()
+        for (operation in dm.responsibilityList ?: emptyList()) {
+            if (operation == null || !operation.isApproved) continue
+            val from = operation.classCdd?.candidateName ?: continue
+            if (from.isEmpty() || !byName.containsKey(from.trim().lowercase(Locale.ROOT))) continue
+            for (parameter in operation.approvedParameters()) {
+                val type = parameter.type ?: continue
+                val target = byName[type.trim().lowercase(Locale.ROOT)]?.candidateName ?: continue
+                if (target.isEmpty() || target == from) continue
+                val key = pairKey(from, target)
+                if (key in joined || !emitted.add(key)) continue
+                edges.add(
+                    UmlDiagramLayout.Edge(
+                        from, target, UmlDiagramLayout.DEPENDENCY, operation.candidateName ?: "",
+                    ),
+                )
+            }
+        }
+        return edges
+    }
+
+    /** An undirected key for a pair of node ids, so a relation in either direction reads the same. */
+    private fun pairKey(a: String, b: String): String = if (a <= b) "$a\u0000$b" else "$b\u0000$a"
 
     /**
      * One material collaboration as an edge, or {@code null} when it is not wholly inside the diagram.

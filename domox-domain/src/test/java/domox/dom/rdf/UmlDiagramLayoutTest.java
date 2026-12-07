@@ -612,7 +612,7 @@ class UmlDiagramLayoutTest {
                                 List.of("Order", "OrderLine"), List.of(), null, null, null, null, null,
                                 List.of(new UmlDiagramLayout.Node.Content("Order", "domox.ClassCdd", 7L),
                                         new UmlDiagramLayout.Node.Content("OrderLine", null, null)),
-                                null, null),
+                                null, null, List.of()),
                         new UmlDiagramLayout.Node("b", "Billing", "g")),
                 List.of(), true);
 

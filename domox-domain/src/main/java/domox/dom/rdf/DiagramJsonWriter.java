@@ -102,20 +102,26 @@ final class DiagramJsonWriter {
      * draws in the name compartment).  They travel together and are written only when the caller stated
      * them, so a box with no icon carries no such keys and the client draws nothing — the policy
      * {@code dddArchetype} follows.</p>
+     *
+     * <p>{@code methodSegments} is each operation line split into pieces, so the method name and each
+     * argument type can be their own link — see {@code UmlDiagramLayout.MethodLine}.  It is written only
+     * when the caller stated one, so a box built from a picture alone carries no such key and the client
+     * draws the plain {@code methods} strings as it always did.</p>
      */
     record NodeDetail(List<String> attributes, List<String> methods, String archetype, String color,
                       String dddArchetype, boolean superclass, String objectType, Long candidateId,
                       List<ContentLine> contents,
-                      String iconName, String iconGlyph) {
+                      String iconName, String iconGlyph,
+                      List<UmlDiagramLayout.MethodLine> methodSegments) {
 
         /** A box with no members, no archetype, nothing inheriting from it and no row behind it. */
         static final NodeDetail NONE = new NodeDetail(List.of(), List.of(), null, null, null, false, null,
-                null, List.of(), null, null);
+                null, List.of(), null, null, List.of());
 
         /** The same detail, marked as a box the is-a arrows point at. */
         NodeDetail asSuperclass() {
             return new NodeDetail(attributes, methods, archetype, color, dddArchetype, true, objectType,
-                    candidateId, contents, iconName, iconGlyph);
+                    candidateId, contents, iconName, iconGlyph, methodSegments);
         }
     }
 
@@ -357,6 +363,37 @@ final class DiagramJsonWriter {
                 }
                 first = false;
                 json.append(line.toJson());
+            }
+            json.append(']');
+        }
+        // Each operation line split into the pieces the client draws, so a method name and each argument
+        // type can be their own link — emitted only where the caller split a line, so a box built from a
+        // picture alone keeps its JSON (and the client draws `methods` as plain text).  The plain `methods`
+        // strings are still written above, and are the concatenation of the pieces: the geometry and the
+        // drawing read the same line.
+        if (detail.methodSegments() != null && !detail.methodSegments().isEmpty()) {
+            json.append(",\"methodSegments\":[");
+            boolean firstLine = true;
+            for (final UmlDiagramLayout.MethodLine line : detail.methodSegments()) {
+                if (!firstLine) {
+                    json.append(',');
+                }
+                firstLine = false;
+                json.append('[');
+                boolean firstPiece = true;
+                for (final UmlDiagramLayout.MethodLine.Segment piece : line.segments()) {
+                    if (!firstPiece) {
+                        json.append(',');
+                    }
+                    firstPiece = false;
+                    json.append("{\"text\":\"").append(escape(piece.text())).append('"');
+                    if (piece.objectType() != null && piece.candidateId() != null) {
+                        json.append(",\"objectType\":\"").append(escape(piece.objectType())).append('"')
+                                .append(",\"candidateId\":").append(piece.candidateId());
+                    }
+                    json.append('}');
+                }
+                json.append(']');
             }
             json.append(']');
         }

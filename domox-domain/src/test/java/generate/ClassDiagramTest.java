@@ -10,6 +10,7 @@ import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.ResponsibilityCdd;
+import domox.dom.crc.model.ResponsibilityParameter;
 import domox.dom.crc.model.Review;
 import domox.dom.crc.model.ReviewStatus;
 import domox.dom.crc.model.SubDomain;
@@ -438,6 +439,63 @@ class ClassDiagramTest {
                 new UmlDiagramLayout.Edge("Report", "User", UmlDiagramLayout.DEPENDENCY, "uses"),
                 new UmlDiagramLayout.Edge("Report", "User", UmlDiagramLayout.AGGREGATION, "owns"));
     }
+
+    /**
+     * A class the model only <em>uses</em> as an operation's argument type is kept by the filtered view
+     * (its box is drawn) but is not an end of any collaboration, so nothing joined it to the class that
+     * uses it — it was drawn and floating.  The export now joins the two with a <b>dependency</b>, labelled
+     * with the operation's own name, reading the same "used as an argument type" the filter reads
+     * ({@code model.responsibilityList} → {@code approvedParameters()}).
+     */
+    @Test
+    void graphFiltered_joinsAClassUsedOnlyAsAnArgumentTypeToTheClassThatUsesIt() {
+        // given — Store.sell(till: Till), and Till has no content of its own
+        final ClassCdd store = empty("Store");
+        final ClassCdd till = empty("Till");
+        final DomainModel model = new DomainModel();
+        final ResponsibilityCdd sell = approved(new ResponsibilityCdd(
+                "sell", List.of(approved(new ResponsibilityParameter("till", "Till"))), "void"));
+        sell.classCdd = store;
+        store.responsibilityList.add(sell);
+        model.responsibilityList.add(sell);
+        model.classList.add(approved(store));
+        model.classList.add(approved(till));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graphFiltered(model);
+
+        // then — Till is drawn (kept as an argument type) and joined to Store by the operation's name
+        assertThat(graph.getNodes()).anyMatch(node -> node.id().equals("Till"));
+        assertThat(graph.getEdges()).containsExactly(
+                new UmlDiagramLayout.Edge("Store", "Till", UmlDiagramLayout.DEPENDENCY, "sell"));
+    }
+
+    /**
+     * The dependency is added only where a line is missing: a class already joined to the user by a
+     * collaboration does not gain a second line because an operation also takes it as an argument type.
+     */
+    @Test
+    void graphFiltered_doesNotAddAnArgumentTypeEdgeWhenACollaborationAlreadyJoinsThePair() {
+        // given — Store owns Till, and Store.sell also takes till: Till
+        final ClassCdd store = empty("Store");
+        final ClassCdd till = empty("Till");
+        final DomainModel model = new DomainModel();
+        approved(collaboration(model, "owns", store, till));
+        final ResponsibilityCdd sell = approved(new ResponsibilityCdd(
+                "sell", List.of(approved(new ResponsibilityParameter("till", "Till"))), "void"));
+        sell.classCdd = store;
+        store.responsibilityList.add(sell);
+        model.responsibilityList.add(sell);
+        model.classList.add(approved(store));
+        model.classList.add(approved(till));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graphFiltered(model);
+
+        // then — only the collaboration's own line, no duplicate dependency
+        assertThat(graph.getEdges()).containsExactly(
+                new UmlDiagramLayout.Edge("Store", "Till", UmlDiagramLayout.ASSOCIATION, "owns"));
+    }
     /**
      * Classes that collaborate are laid out next to one another, not wherever their names happen to fall.
      *
@@ -505,6 +563,82 @@ class ClassDiagramTest {
         final UmlDiagramLayout.Node box = nodeNamed(graph, "Store");
         assertThat(box.candidateId()).isEqualTo(42L);
         assertThat(box.objectType()).isEqualTo("domox.ClassCdd");
+    }
+
+    /**
+     * A method line is <b>split so its parts can be links</b>: the method name opens the operation's own
+     * row, an argument type opens the class it names, and the punctuation and the parameter's own name link
+     * nowhere.  The pieces concatenate back to the line the export renders, so the box the server sized for
+     * that line still fits what the client draws.
+     */
+    @Test
+    void graph_splitsAMethodLineIntoItsLinkableParts() {
+        // given — Store.notify(message: Till), with Till a class of the same diagram, all with ids
+        final ClassCdd store = empty("Store");
+        final ClassCdd till = withApprovedResponsibility("Till");
+        setId(store, 42L);
+        setId(till, 7L);
+        // the parameter is approved too — an unreviewed parameter does not render (P9)
+        final ResponsibilityParameter message =
+                approved(new ResponsibilityParameter("message", "Till"));
+        final ResponsibilityCdd notify = new ResponsibilityCdd("notify", List.of(message), "void");
+        setId(notify, 11L);
+        store.responsibilityList.add(approved(notify));
+        final DomainModel model = new DomainModel();
+        model.classList.add(approved(store));
+        model.classList.add(approved(till));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graph(model);
+
+        // then — the plain line is the export's own, and the pieces are its parts
+        final UmlDiagramLayout.Node box = nodeNamed(graph, "Store");
+        assertThat(box.methods()).containsExactly("notify(message: Till)");
+        final UmlDiagramLayout.MethodLine line = box.methodSegments().getFirst();
+        assertThat(line.text())
+                .as("the pieces concatenate back to the line the export renders")
+                .isEqualTo("notify(message: Till)");
+        assertThat(line.segments()).extracting(UmlDiagramLayout.MethodLine.Segment::text)
+                .containsExactly("notify", "(", "message: ", "Till", ")");
+        // the method name opens the operation's own row — not the class the box stands for
+        final UmlDiagramLayout.MethodLine.Segment name = line.segments().getFirst();
+        assertThat(name.objectType()).isEqualTo("domox.ResponsibilityCdd");
+        assertThat(name.candidateId()).isEqualTo(11L);
+        // the argument type opens the class it names
+        final UmlDiagramLayout.MethodLine.Segment type = line.segments().get(3);
+        assertThat(type.objectType()).isEqualTo("domox.ClassCdd");
+        assertThat(type.candidateId()).isEqualTo(7L);
+        // and the punctuation and the parameter's own name link nowhere
+        assertThat(line.segments().get(1).objectType()).isNull();
+        assertThat(line.segments().get(2).objectType()).isNull();
+    }
+
+    /**
+     * A type that names no class of the diagram — a primitive, {@code void}, or a class the review left
+     * out — is drawn as plain text, so the picture never links to a page that is not in the drawing.
+     */
+    @Test
+    void graph_leavesATypeWithNoClassInTheDiagramAsPlainText() {
+        // given — Store.notify(count: int): void, with no class called "int"
+        final ClassCdd store = empty("Store");
+        setId(store, 42L);
+        final ResponsibilityParameter count =
+                approved(new ResponsibilityParameter("count", "int"));
+        final ResponsibilityCdd notify = new ResponsibilityCdd("notify", List.of(count), "void");
+        setId(notify, 11L);
+        store.responsibilityList.add(approved(notify));
+        final DomainModel model = new DomainModel();
+        model.classList.add(approved(store));
+
+        // when
+        final ClassDiagram.Graph graph = classUnderTest.graph(model);
+
+        // then — only the method name links; the primitive type and the punctuation do not
+        final UmlDiagramLayout.MethodLine line = nodeNamed(graph, "Store").methodSegments().getFirst();
+        assertThat(line.text()).isEqualTo("notify(count: int)");
+        assertThat(line.segments()).filteredOn(segment -> segment.objectType() != null)
+                .extracting(UmlDiagramLayout.MethodLine.Segment::text)
+                .containsExactly("notify");
     }
 
     /**
@@ -840,7 +974,7 @@ class ClassDiagramTest {
     // --- helpers --------------------------------------------------------------
 
     /** Gives a hand-built entity the id the database would have given it. */
-    private static void setId(final ClassCdd entity, final long id) {
+    private static void setId(final AbstractEntity entity, final long id) {
         try {
             final java.lang.reflect.Field field = AbstractEntity.class.getDeclaredField("id");
             field.setAccessible(true);

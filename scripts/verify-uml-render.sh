@@ -113,8 +113,16 @@ var FORCE_PAYLOAD = {
      "attributes": ["id: Long", "name: String"], "methods": [], "superclass": true,
      "objectType": "domox.ClassCdd", "candidateId": 42,
      "iconName": "user-tie", "iconGlyph": "f508"},
-    {"id": "b", "name": "Beta", "kind": "Class", "x": 40, "y": 260, "w": 160, "h": 48,
-     "attributes": [], "methods": ["approve()"]},
+    {"id": "b", "name": "Beta", "kind": "Class", "x": 40, "y": 260, "w": 160, "h": 60,
+     "attributes": [], "methods": ["approve(till: Till)", "close()"],
+     "methodSegments": [
+       [{"text": "approve", "objectType": "domox.ResponsibilityCdd", "candidateId": 11},
+        {"text": "("},
+        {"text": "till: "},
+        {"text": "Till", "objectType": "domox.ClassCdd", "candidateId": 7},
+        {"text": ")"}],
+       [{"text": "close", "objectType": "domox.ResponsibilityCdd", "candidateId": 12}]
+     ]},
     {"id": "c", "name": "ServiceProviderOnNegotiation", "kind": "Class", "x": 300, "y": 40, "w": 159, "h": 72,
      "attributes": ["ServiceProviderNegotiationStrategy: String"], "methods": ["findAll(): List"],
      "archetype": "Party", "color": "#ffe0b2", "dddArchetype": "Value Object"}

@@ -210,13 +210,23 @@ public final class UmlDiagramLayout {
      * Both are {@code null} on a box with no icon — every package, and every export reconstruction — and the
      * client then draws nothing.  The icon rides <em>inside</em> the existing name compartment, so it costs
      * no extra height: {@link #heightOf} and {@link #nameHeight} are deliberately unchanged.</p>
+     *
+     * <p><b>{@code methodSegments} — an operation line, split so its parts can be links.</b>  A method name
+     * and each argument type are references to a domain row, so the picture makes each one its own
+     * click-through — which a single string could not be.  Every entry is one operation
+     * ({@link MethodLine}), in the same order and with the same text as {@link #methods()}, so the geometry
+     * (which reads the plain strings) and the drawing (which reads the pieces) cannot disagree: the pieces
+     * concatenate to the line the export renders ({@link MethodLine#text()}).  Empty on a box with no
+     * operations, and on every box built from a picture alone (the sub-domain overview, an export
+     * reconstruction), where the client falls back to drawing {@link #methods()} as plain text.</p>
      */
     public record Node(String id, String name, String group,
                        List<String> attributes, List<String> methods,
                        String archetype, String color, String dddArchetype,
                        Long candidateId, String objectType,
                        List<Content> contents,
-                       String iconName, String iconGlyph) {
+                       String iconName, String iconGlyph,
+                       List<MethodLine> methodSegments) {
 
         /**
          * One line of a package's <b>contents</b>: the class name the body draws, and the class row that
@@ -244,12 +254,13 @@ public final class UmlDiagramLayout {
             attributes = attributes == null ? List.of() : attributes;
             methods = methods == null ? List.of() : methods;
             contents = contents == null ? List.of() : contents;
+            methodSegments = methodSegments == null ? List.of() : methodSegments;
         }
 
         /** A box with no members, no archetype, no row behind it and no contents — a class drawn empty. */
         public Node(final String id, final String name, final String group) {
             this(id, name, group, List.of(), List.of(), null, null, null, null, null, List.of(),
-                    null, null);
+                    null, null, List.of());
         }
 
         /** The same, for a box that draws members but stands for no row — a caller with only a picture. */
@@ -257,7 +268,7 @@ public final class UmlDiagramLayout {
                     final List<String> attributes, final List<String> methods,
                     final String archetype, final String color) {
             this(id, name, group, attributes, methods, archetype, color, null, null, null, List.of(),
-                    null, null);
+                    null, null, List.of());
         }
 
         /** The same, for a box that stands for a row but lists no contents — a class box. */
@@ -266,7 +277,7 @@ public final class UmlDiagramLayout {
                     final String archetype, final String color,
                     final Long candidateId, final String objectType) {
             this(id, name, group, attributes, methods, archetype, color, null, candidateId, objectType,
-                    List.of(), null, null);
+                    List.of(), null, null, List.of());
         }
 
         /**
@@ -278,7 +289,7 @@ public final class UmlDiagramLayout {
                     final String archetype, final String color, final String dddArchetype,
                     final Long candidateId, final String objectType) {
             this(id, name, group, attributes, methods, archetype, color, dddArchetype, candidateId,
-                    objectType, List.of(), null, null);
+                    objectType, List.of(), null, null, List.of());
         }
 
         /**
@@ -291,7 +302,66 @@ public final class UmlDiagramLayout {
                     final Long candidateId, final String objectType,
                     final String iconName, final String iconGlyph) {
             this(id, name, group, attributes, methods, archetype, color, dddArchetype, candidateId,
-                    objectType, List.of(), iconName, iconGlyph);
+                    objectType, List.of(), iconName, iconGlyph, List.of());
+        }
+
+        /**
+         * A class box that <em>also</em> splits its operation lines into linkable pieces — the pieces the
+         * client draws so a method name and each argument type can be their own click-through.  A box that
+         * lists no contents (every class box) is built through this one.
+         */
+        public Node(final String id, final String name, final String group,
+                    final List<String> attributes, final List<String> methods,
+                    final String archetype, final String color, final String dddArchetype,
+                    final Long candidateId, final String objectType,
+                    final String iconName, final String iconGlyph,
+                    final List<MethodLine> methodSegments) {
+            this(id, name, group, attributes, methods, archetype, color, dddArchetype, candidateId,
+                    objectType, List.of(), iconName, iconGlyph, methodSegments);
+        }
+    }
+
+    /**
+     * One operation line of a class box, <b>split into the pieces the picture draws</b> — so a method name
+     * and each argument type can be their own link, which a single string could not be.
+     *
+     * <p>{@link #text()} is the whole line as the export renders it ({@code name(params): ret}), and it is
+     * exactly the concatenation of the pieces: the geometry reads the plain string
+     * ({@code Node#methods()}), the client draws the pieces, and the two therefore cannot disagree about
+     * what a line says.  A caller that has only the string (every box built from a picture alone) passes no
+     * {@code MethodLine} at all and the client falls back to drawing {@code Node#methods()} as plain text.</p>
+     */
+    public record MethodLine(List<Segment> segments) {
+
+        /** No list is ever null — the same policy {@link Node} applies to its own lists. */
+        public MethodLine {
+            segments = segments == null ? List.of() : segments;
+        }
+
+        /** The whole line, as the export renders it — the concatenation of the pieces, in order. */
+        public String text() {
+            final StringBuilder text = new StringBuilder();
+            for (final Segment segment : segments) {
+                text.append(segment.text() == null ? "" : segment.text());
+            }
+            return text.toString();
+        }
+
+        /**
+         * One piece of an operation line: its own text, and — when it names a domain row the picture can
+         * open — that row's Causeway object type and id.
+         *
+         * <p>A piece with no row behind it (the punctuation, a parameter's own name, an argument type that
+         * names no class in the diagram) leaves both {@code null} and the client draws it inert.  The two
+         * travel together, exactly as on a box and a package content line: a piece with half an address
+         * would link nowhere.</p>
+         */
+        public record Segment(String text, String objectType, Long candidateId) {
+
+            /** A piece that links nowhere — punctuation, a parameter's own name, an unresolved type. */
+            public Segment(final String text) {
+                this(text, null, null);
+            }
         }
     }
 
@@ -940,7 +1010,8 @@ public final class UmlDiagramLayout {
                         node.archetype(), node.color(), node.dddArchetype(), false,
                         node.objectType(), node.candidateId(),
                         contentsOf(node),
-                        node.iconName(), node.iconGlyph()));
+                        node.iconName(), node.iconGlyph(),
+                        node.methodSegments()));
             }
         }
         return id -> details.getOrDefault(id, DiagramJsonWriter.NodeDetail.NONE);

@@ -169,6 +169,22 @@ const MEASURE_FORCE = `(() => {
   opened = null;
   if (inert) inert.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   const inertUrl = opened;
+  // The pieces of a method line: a method name and each argument type are their own link — the underline
+  // *appears on hover* (unlike the class name's permanent underline), and a click opens that row's page.
+  // Box b's first method line is approve(till: Till), split into pieces by the payload, and its second
+  // close() is a single piece; the pieces of every box are read back with the text each draws, its
+  // cursor, the decoration before/while-hovered/after-leaving, and the URL a click opens.
+  const methodPieces = Array.from(layer.querySelectorAll('text.uml-member tspan')).map(function (t) {
+    opened = null;
+    const before = decorationOf(t);
+    t.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    const hovered = decorationOf(t);
+    t.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    const afterLeave = decorationOf(t);
+    t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return { text: t.textContent, cursor: getComputedStyle(t).cursor,
+             before: before, hovered: hovered, afterLeave: afterLeave, url: opened };
+  });
   window.open = realOpen;
   return JSON.stringify({
     settled: svg.getAttribute('data-uml-settled'),
@@ -234,6 +250,7 @@ const MEASURE_FORCE = `(() => {
     // weight: the label is the verb of the relation ("owns", "is a"), so it is not a count to draw.
     linkWidths: lines.map(l => parseFloat(l.getAttribute('stroke-width'))),
     memberLines: Array.from(layer.querySelectorAll('text.uml-member')).map(t => t.textContent),
+    methodPieces: methodPieces,
     separators: layer.querySelectorAll('line.uml-separator').length,
     texts: texts,
     worstOverlap: worst,
@@ -594,9 +611,41 @@ check('a class-diagram connector keeps the plain weight — its label is a verb,
 check('the attribute compartment is drawn',
     f.memberLines.includes('id: Long') && f.memberLines.includes('name: String'),
     JSON.stringify(f.memberLines));
-check('the method compartment is drawn', f.memberLines.includes('approve()'), JSON.stringify(f.memberLines));
+check('the method compartment is drawn', f.memberLines.includes('approve(till: Till)'),
+    JSON.stringify(f.memberLines));
 check('every box draws both compartment separators — an empty compartment still has one',
     f.separators === f.boxes * 2, String(f.separators));
+
+// A method line is split so a method name and each argument type are their own link.  The affordance is
+// the pointer cursor plus an underline that *appears on hover* — deliberately lighter than the class
+// name's permanent underline, because a box can carry many methods.  `b`'s first method line
+// `approve(till: Till)` is split into five pieces (the name, the punctuation, the parameter's own name,
+// the type, and the closing paren), and its second `close()` is one piece; the punctuation and the
+// parameter's name link nowhere.  A click opens the row the piece names — the operation for the method
+// name, the class for an argument type — and never the class the box itself stands for.
+const piece = t => (f.methodPieces.find(p => p.text === t) || {});
+check('a method line is drawn from the pieces the payload split it into',
+    f.methodPieces.length === 6, JSON.stringify(f.methodPieces.map(p => p.text)));
+check('a method name is a link — pointer cursor, an underline that appears on hover, and the operation page',
+    piece('approve').cursor === 'pointer' && /underline/.test(piece('approve').hovered)
+        && !/underline/.test(piece('approve').before)
+        && piece('approve').url === '/wicket/object/domox.ResponsibilityCdd:11',
+    JSON.stringify(piece('approve')));
+check('an argument type is a link to the class it names, not to the operation',
+    piece('Till').cursor === 'pointer' && /underline/.test(piece('Till').hovered)
+        && piece('Till').url === '/wicket/object/domox.ClassCdd:7',
+    JSON.stringify(piece('Till')));
+check('the underline is gone again once the pointer leaves',
+    !/underline/.test(piece('approve').afterLeave) && !/underline/.test(piece('Till').afterLeave),
+    JSON.stringify([piece('approve').afterLeave, piece('Till').afterLeave]));
+check('the punctuation and the parameter name link nowhere — plain text, no pointer, a click opens nothing',
+    piece('(').cursor !== 'pointer' && piece('(').url === null
+        && piece('till: ').cursor !== 'pointer' && piece('till: ').url === null,
+    JSON.stringify([piece('('), piece('till: ')]));
+check('a method with no arguments is still a link on its name alone',
+    piece('close').cursor === 'pointer'
+        && piece('close').url === '/wicket/object/domox.ResponsibilityCdd:12',
+    JSON.stringify(piece('close')));
 check('the archetype colours its box', f.fills.includes('#ffe0b2'), JSON.stringify(f.fills));
 check('a box with no archetype keeps the default fill', f.fills.includes('#eaf3fb'), JSON.stringify(f.fills));
 

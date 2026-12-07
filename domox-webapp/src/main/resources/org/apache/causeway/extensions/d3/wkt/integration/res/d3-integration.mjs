@@ -692,6 +692,10 @@
                 name: n.name || n.id,
                 attributes: n.attributes || [],
                 methods: n.methods || [],
+                // Each operation line split into the pieces the client draws, so a method name and each
+                // argument type can be their own link (see `appendUmlMethodLine`).  Absent on a box built
+                // from a picture alone, which then draws the `methods` strings as plain text.
+                methodSegments: n.methodSegments || [],
                 // A package's contents: the same lines as `attributes`, each with the class row it stands
                 // for, so a name in the body can be a link (see `appendUmlPackage`).  Empty on a class box.
                 contents: n.contents || [],
@@ -1151,15 +1155,68 @@
             separator(g, d, nameBottom);
             separator(g, d, nameBottom + attributeH);
 
-            umlMemberLines(d, d.attributes, 0)
-                .concat(umlMemberLines(d, d.methods, attributeH))
-                .forEach(function (row) {
-                    shrinkToFit(g.append('text').attr('class', 'uml-member')
-                        .attr('x', -d.w / 2 + 6).attr('y', row.y)
-                        .attr('font-size', UML_MEMBER_FONT).attr('fill', '#33475b')
-                        .text(row.text), d.w - 12, UML_MEMBER_FONT);
-                });
+            // An attribute line is plain text.  A method line is drawn from the payload's pieces when it
+            // carries them (`methodSegments`), so a method name and each argument type can be their own
+            // link; without the pieces it falls back to the plain string, exactly as before.
+            umlMemberLines(d, d.attributes, 0).forEach(function (row) {
+                shrinkToFit(g.append('text').attr('class', 'uml-member')
+                    .attr('x', -d.w / 2 + 6).attr('y', row.y)
+                    .attr('font-size', UML_MEMBER_FONT).attr('fill', '#33475b')
+                    .text(row.text), d.w - 12, UML_MEMBER_FONT);
+            });
+            umlMethodLines(d).forEach(function (row) {
+                appendUmlMethodLine(g, d, row, config);
+            });
         });
+    }
+
+    /**
+     * One method line: the pieces the payload split it into, so a **method name** and each **argument
+     * type** can be their own click-through — which a single string could not be.
+     *
+     * Each piece is a `<tspan>`; the pieces concatenate to the whole line (the payload's `methods` string
+     * and its `methodSegments` are one line, see `UmlDiagramLayout.MethodLine`), so the box the server
+     * sized still fits the text and the probe's `textContent` still reads the line whole.  A piece that
+     * names a domain row (`objectType` + `candidateId`) is a link: its underline **appears on hover** (the
+     * affordance, deliberately lighter than the class name's permanent underline — a box can carry many
+     * methods, and the pointer cursor is the standing cue), and a click opens that row's page in a new tab.
+     * A piece with no row behind it (punctuation, a parameter's own name, an unresolved type) is plain.
+     *
+     * A payload that carries no `methodSegments` draws the line as plain text, exactly as before.
+     */
+    function appendUmlMethodLine(g, d, row, config) {
+        var textEl = g.append('text').attr('class', 'uml-member')
+            .attr('x', -d.w / 2 + 6).attr('y', row.y)
+            .attr('font-size', UML_MEMBER_FONT).attr('fill', '#33475b');
+        if (!row.segments) {
+            textEl.text(row.text);
+            shrinkToFit(textEl, d.w - 12, UML_MEMBER_FONT);
+            return;
+        }
+        row.segments.forEach(function (piece) {
+            var link = isClickable(piece);
+            var tspan = textEl.append('tspan')
+                .attr('class', link ? 'uml-member-link' : null)
+                .style('cursor', link ? 'pointer' : null)
+                .text(piece.text);
+            if (link) {
+                // The underline appears on hover — set here rather than in CSS so the cue and the handler
+                // cannot drift, and so a headless probe can read it back after dispatching the event.
+                tspan
+                    .on('mouseenter', function () { d3.select(this).attr('text-decoration', 'underline'); })
+                    .on('mouseleave', function () { d3.select(this).attr('text-decoration', null); })
+                    .on('click', function (event) {
+                        // The line is inside the box `<g>`, which is draggable and carries the box's own
+                        // click handler: stop the event so a click on a method or a type is not read as a
+                        // click on the class.  d3-drag still moves the box — it suppresses the click only
+                        // when the pointer actually moved.
+                        event.stopPropagation();
+                        window.open(entityPageUrl(config.contextPath, piece.objectType, piece.candidateId),
+                            '_blank');
+                    });
+            }
+        });
+        shrinkToFit(textEl, d.w - 12, UML_MEMBER_FONT);
     }
 
     /**
@@ -1304,6 +1361,25 @@
         var top = -d.h / 2 + umlNameHeight(d) + before + UML_MEMBER_PAD;
         return (lines || []).map(function (text, i) {
             return { text: text, y: top + i * UML_MEMBER_LINE_H + 9 };
+        });
+    }
+
+    /**
+     * The method compartment's rows: the payload's own lines (`methods`), each carrying the pieces the
+     * payload split it into (`methodSegments`) when those are present and line up one-to-one — so a method
+     * name and each argument type can be their own link (see {@link appendUmlMethodLine}).
+     *
+     * A payload that carries no pieces, or a different number of them, yields `segments: null` for every
+     * row and the line is drawn as plain text — the same line, just without links.
+     */
+    function umlMethodLines(d) {
+        var rows = umlMemberLines(d, d.methods, umlCompartmentHeight(d.attributes));
+        var segments = d.methodSegments;
+        if (!segments || segments.length !== rows.length) {
+            segments = null;
+        }
+        return rows.map(function (row, i) {
+            return { text: row.text, y: row.y, segments: segments ? segments[i] : null };
         });
     }
 
