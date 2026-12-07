@@ -15,14 +15,13 @@ import domox.dom.crc.model.SubDomainClassification;
 import jakarta.annotation.Priority;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.causeway.applib.annotation.Action;
 import org.apache.causeway.applib.annotation.ActionLayout;
 import org.apache.causeway.applib.annotation.DomainService;
 import org.apache.causeway.applib.annotation.PriorityPrecedence;
 import org.apache.causeway.applib.annotation.Programmatic;
 import org.apache.causeway.applib.services.repository.RepositoryService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -65,9 +64,8 @@ import java.util.Map;
 @DomainService
 @Named(DomainModule.NAMESPACE + ".ModelSynthesis")
 @Priority(PriorityPrecedence.EARLY)
+@Slf4j
 public class ModelSynthesis {
-
-    private static final Logger log = LoggerFactory.getLogger(ModelSynthesis.class);
 
     /** The sub-domain the pattern abstractions live in (P6) — Fowler's core kernel. */
     public static final String CORE_SUB_DOMAIN = "Core";
