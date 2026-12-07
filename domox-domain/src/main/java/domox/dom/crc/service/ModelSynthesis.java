@@ -158,6 +158,14 @@ public class ModelSynthesis {
                 log.info("Reconciled {} class archetype(s) with their inheritance (model #{})",
                         corrections, model.getId());
             }
+            // The same re-parent changes what a member inherits in Coad's colours too: a member moved
+            // onto a ROLE abstraction must *become* that role, or the new edge is a cross-colour
+            // generalization.  Same Phase 2f, right after the archetype pass, as in CorpusIngestion.
+            final int recoloured = ModelConsistency.reconcileClassTypes(model);
+            if (recoloured > 0) {
+                log.info("Reconciled {} class colour(s) with their inheritance (model #{})",
+                        recoloured, model.getId());
+            }
         }
         return summary.toString();
     }

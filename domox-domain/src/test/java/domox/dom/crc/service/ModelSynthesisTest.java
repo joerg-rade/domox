@@ -7,6 +7,7 @@ import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
+import domox.dom.crc.model.ModelConsistency;
 import domox.dom.crc.model.PatternAbstraction;
 import domox.dom.crc.model.Review;
 import domox.dom.crc.model.ReviewRationale;
@@ -405,5 +406,21 @@ class ModelSynthesisTest {
         // then
         assertThat(summary).contains("non-concept(s) rejected");
         assertThat(clazz("Enroll").isRejected()).isTrue();
+    }
+
+    @Test
+    void synthesizeAll_reconcilesAMembersColourWithTheRoleItWasReparentedOnto() {
+        // given — a role member the pass re-parents onto the ROLE abstraction, classified from its own
+        //         shape alone as a party/place/thing (the model's default), which is the real defect:
+        //         the abstract ROLE "PartyRole" would gain a party/place/thing-coloured subclass
+        final DomainModel model = modelWith("FashionCustomer");
+        when(repositoryService.allInstances(DomainModel.class)).thenReturn(List.of(model));
+
+        // when
+        classUnderTest.synthesizeAll();
+
+        // then — the re-parent gave it a super-class, and its colour now follows that super-class
+        assertThat(clazz("FashionCustomer").classType).isEqualTo(ClassType.ROLE);
+        assertThat(ModelConsistency.crossColorGeneralizations(model)).isEmpty();
     }
 }

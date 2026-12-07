@@ -68,6 +68,7 @@ class PatternVocabularyTest {
             "PotentialOwner,         PARTY_ROLE",
             "PetOwner,               PARTY_ROLE",
             "StaffAdvisor,           PARTY_ROLE",
+            "Facilitator,            PARTY_ROLE",
             // P2 — the parties themselves
             "Person,                 PARTY",
             "Organization,           PARTY",

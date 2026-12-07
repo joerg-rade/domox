@@ -73,7 +73,7 @@ public final class PatternVocabulary {
             "customer", "owner", "staff", "vet", "veterinarian", "adopter", "partner", "trainer",
             "groomer", "client", "member", "attendee", "participant", "recipient", "supplier",
             "vendor", "seller", "buyer", "provider", "instructor", "therapist", "consultant",
-            "coordinator", "visitor", "guest", "contact", "applicant", "employee", "volunteer",
+            "coordinator", "facilitator", "visitor", "guest", "contact", "applicant", "employee", "volunteer",
             "sponsor", "donor", "guardian", "breeder", "handler", "administrator", "manager",
             "operator", "agent", "advisor", "adviser", "sitter", "walker", "fosterer", "rescuer",
             "courier", "technician", "specialist", "practitioner", "physician", "surgeon", "nurse",
