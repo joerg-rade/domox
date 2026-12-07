@@ -206,6 +206,12 @@ public class CorpusIngestion {
         // so running it per document is safe; it is what keeps the model from drawing an is-a edge
         // across two differing archetypes (see ModelConsistency).
         reconcileDddArchetypes(domainModel);
+
+        // Phase 2f (Coad colours): the same reconciliation in Coad's vocabulary — a subclass carries
+        // its super-class's colour, so the model stops drawing an is-a edge across two colours (the
+        // abstract ROLE PartyRole had subclasses of all four colours).  Runs after the DDD pass and
+        // stays consistent with it (see ModelConsistency#reconcileClassTypes).
+        reconcileClassTypes(domainModel);
     }
 
     /**
@@ -216,6 +222,18 @@ public class CorpusIngestion {
         final int corrections = ModelConsistency.reconcileDddArchetypes(model);
         if (corrections > 0) {
             log.info("Phase 2f — reconciled {} class archetype(s) with their inheritance (model #{})",
+                    corrections, model.getId());
+        }
+    }
+
+    /**
+     * Phase 2f — reconciles the model's Coad colours ({@link ClassType}) with its generalizations
+     * ({@link ModelConsistency#reconcileClassTypes}) and logs what changed.
+     */
+    private void reconcileClassTypes(final DomainModel model) {
+        final int corrections = ModelConsistency.reconcileClassTypes(model);
+        if (corrections > 0) {
+            log.info("Phase 2f — reconciled {} class colour(s) with their inheritance (model #{})",
                     corrections, model.getId());
         }
     }
@@ -336,6 +354,29 @@ public class CorpusIngestion {
     }
 
     /**
+     * Reconciles <b>every</b> model's Coad colours ({@link ClassType}) with the inheritance it draws —
+     * the colour half of Phase 2f on its own, without re-running the analysis pipeline.
+     *
+     * <p><b>Why it exists.</b>  The colour reconciliation was added after the model had already been
+     * derived, so an existing model carries the contradictions a fresh derivation would never produce
+     * (an abstract {@code ROLE} such as {@code PartyRole} with subclasses of all four colours).  This
+     * is the one-shot fix for that data — the same pass the pipeline now runs — and it is idempotent: a
+     * reconciled model reports {@code 0}.</p>
+     *
+     * @return the number of classes whose colour was corrected, across all models
+     */
+    @Action(semantics = SemanticsOf.IDEMPOTENT)
+    @ActionLayout(named = "Reconcile Coad Colours")
+    public int reconcileAllClassTypes() {
+        int corrections = 0;
+        for (final DomainModel model : repositoryService.allInstances(DomainModel.class)) {
+            corrections += ModelConsistency.reconcileClassTypes(model);
+        }
+        log.info("Phase 2f — reconciled {} class colour(s) across all models.", corrections);
+        return corrections;
+    }
+
+    /**
      * Phase 2d+2e — <b>pattern normalisation</b> ({@link ModelSynthesis}) then <b>skill
      * normalisation</b> ({@link SkillNormalisation}).
      *
@@ -367,8 +408,10 @@ public class CorpusIngestion {
             log.info("Phase 2d — {} (model #{})", modelSynthesis.synthesize(model).summary(), model.getId());
             log.info("Phase 2e — {} (model #{})", skillNormalisation.normalise(model).summary(), model.getId());
             // Phase 2f — the synthesis just declared abstractions and re-parented their members, so
-            // the archetypes its new generalizations left disagreeing must be reconciled again.
+            // the archetypes its new generalizations left disagreeing must be reconciled again — in
+            // DDD's vocabulary and in Coad's (see ModelConsistency#reconcileClassTypes).
             reconcileDddArchetypes(model);
+            reconcileClassTypes(model);
         }
     }
 

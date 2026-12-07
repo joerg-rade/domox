@@ -10,14 +10,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The model-consistency rule for generalizations: a material is-a edge may not cross two differing
- * {@link DddArchetype}s.
+ * {@link DddArchetype}s — nor two differing {@link ClassType}s (Coad colours).
  *
  * <p>The case this pins is the one that reached the diagram: a {@code <<Value Object>>} drawn as a
  * kind of {@code <<Entity>>}.  The archetype is derived from the class's own shape and the edge from
- * the edge alone, so nothing but this rule relates them.</p>
+ * the edge alone, so nothing but this rule relates them.  The colour half is the same contradiction
+ * in Coad's vocabulary: an abstract {@code ROLE} (such as {@code PartyRole}) whose subclasses were
+ * classified across all four colours.</p>
  *
- * <p>Entities are hand-built (no database, no container): the two facts the rule reads — an approved
- * association between approved classes, and each class's {@code dddArchetype} — are plain state.</p>
+ * <p>Entities are hand-built (no database, no container): the facts the rules read — an approved
+ * association between approved classes, each class's {@code dddArchetype}, and each class's
+ * {@code classType} — are plain state.</p>
  */
 class ModelConsistencyTest {
 
@@ -209,6 +212,126 @@ class ModelConsistencyTest {
         assertThat(ModelConsistency.reconcileDddArchetypes(new DomainModel())).isZero();
     }
 
+    // --- Coad colours ---------------------------------------------------------
+
+    @Test
+    void flagsAGeneralizationAcrossTwoColours() {
+        // given — "PartyRole" is a ROLE, its subclass "Store" was classified a PARTY_PLACE_THING
+        final DomainModel model = new DomainModel();
+        final ClassCdd partyRole = approved(role("PartyRole"));
+        final ClassCdd store = approved(partyPlaceThing("Store"));
+        final CollaboratorCdd edge = approved(generalization(model, store, partyRole));
+
+        // when / then
+        assertThat(ModelConsistency.crossColorGeneralizations(model)).containsExactly(edge);
+    }
+
+    @Test
+    void acceptsAGeneralizationWithinOneColour() {
+        // given — two roles: a role may be a kind of another role
+        final DomainModel model = new DomainModel();
+        final ClassCdd partyRole = approved(role("PartyRole"));
+        final ClassCdd customer = approved(role("Customer"));
+        approved(generalization(model, customer, partyRole));
+
+        // when / then
+        assertThat(ModelConsistency.crossColorGeneralizations(model)).isEmpty();
+    }
+
+    @Test
+    void reconcile_makesADescriptionChildTakeItsRoleParentColour() {
+        // given — "Store" is a shape-derived DESCRIPTION inheriting the ROLE "PartyRole"
+        final DomainModel model = new DomainModel();
+        final ClassCdd partyRole = approved(role("PartyRole"));
+        final ClassCdd store = approved(description("Store"));
+        generalization(model, store, partyRole);
+
+        // when
+        final int corrections = ModelConsistency.reconcileClassTypes(model);
+
+        // then — the contradiction is gone: the child now carries the parent's colour
+        assertThat(corrections).isEqualTo(1);
+        assertThat(store.classType).isEqualTo(ClassType.ROLE);
+        assertThat(ModelConsistency.crossColorGeneralizations(model)).isEmpty();
+    }
+
+    @Test
+    void reconcile_letsAMomentIntervalParentDominateADescriptionParent() {
+        // given — a child of both a MOMENT_INTERVAL and a DESCRIPTION
+        final DomainModel model = new DomainModel();
+        final ClassCdd order = approved(momentInterval("Order"));
+        final ClassCdd thing = approved(description("Thing"));
+        final ClassCdd line = approved(description("OrderLine"));
+        generalization(model, line, order);    // OrderLine --|> Order
+        generalization(model, line, thing);    // OrderLine --|> Thing
+
+        // when
+        ModelConsistency.reconcileClassTypes(model);
+
+        // then — the more distinctive colour wins, and no edge crosses colours
+        assertThat(line.classType).isEqualTo(ClassType.MOMENT_INTERVAL);
+        assertThat(ModelConsistency.crossColorGeneralizations(model)).isEmpty();
+    }
+
+    @Test
+    void reconcile_keepsCoadAndDddConsistent() {
+        // given — the real defect: a ROLE parent whose child was shape-classified a DESCRIPTION,
+        // which is the one colour that maps to VALUE_OBJECT — the two rules must not disagree
+        final DomainModel model = new DomainModel();
+        final ClassCdd partyRole = approved(role("PartyRole"));
+        final ClassCdd store = approved(description("Store"));
+        partyRole.dddArchetype = DddArchetype.ENTITY;
+        store.dddArchetype = DddArchetype.VALUE_OBJECT;
+        generalization(model, store, partyRole);
+
+        // when — both passes run, as the pipeline runs them
+        ModelConsistency.reconcileDddArchetypes(model);
+        ModelConsistency.reconcileClassTypes(model);
+
+        // then — colour and archetype tell the same story: the child is a role and an entity
+        assertThat(store.classType).isEqualTo(ClassType.ROLE);
+        assertThat(store.dddArchetype).isEqualTo(DddArchetype.ENTITY);
+    }
+
+    @Test
+    void reconcile_isIdempotentForColours() {
+        // given — a model with one colour contradiction
+        final DomainModel model = new DomainModel();
+        final ClassCdd partyRole = approved(role("PartyRole"));
+        final ClassCdd store = approved(description("Store"));
+        generalization(model, store, partyRole);
+
+        // when — reconciled twice
+        final int first = ModelConsistency.reconcileClassTypes(model);
+        final int second = ModelConsistency.reconcileClassTypes(model);
+
+        // then — the second run is a no-op
+        assertThat(first).isEqualTo(1);
+        assertThat(second).isZero();
+    }
+
+    @Test
+    void reconcile_terminatesOnAColourCycle() {
+        // given — a model defect: A --|> B and B --|> A across two colours
+        final DomainModel model = new DomainModel();
+        final ClassCdd a = approved(description("A"));
+        final ClassCdd b = approved(role("B"));
+        generalization(model, a, b);
+        generalization(model, b, a);
+
+        // when / then — it terminates and leaves no cross-colour edge
+        ModelConsistency.reconcileClassTypes(model);
+        assertThat(ModelConsistency.crossColorGeneralizations(model)).isEmpty();
+    }
+
+    @Test
+    void reconcile_treatsANullOrBareModelAsNothingToDoForColours() {
+        assertThat(ModelConsistency.reconcileClassTypes(null)).isZero();
+        assertThat(ModelConsistency.reconcileClassTypes(new DomainModel())).isZero();
+        assertThat(ModelConsistency.crossColorGeneralizations(null)).isEmpty();
+        assertThat(ModelConsistency.isCrossColorGeneralization(null)).isFalse();
+    }
+
     // --- helpers --------------------------------------------------------------
 
     /** A class with no members at all, classified ENTITY by default. */
@@ -232,6 +355,29 @@ class ModelConsistencyTest {
         final ClassCdd clazz = empty(name);
         clazz.dddArchetype = DddArchetype.SERVICE;
         return clazz;
+    }
+
+    /** A class with no members at all, carrying the given Coad colour. */
+    private static ClassCdd colored(final String name, final ClassType color) {
+        final ClassCdd clazz = empty(name);
+        clazz.classType = color;
+        return clazz;
+    }
+
+    private static ClassCdd momentInterval(final String name) {
+        return colored(name, ClassType.MOMENT_INTERVAL);
+    }
+
+    private static ClassCdd role(final String name) {
+        return colored(name, ClassType.ROLE);
+    }
+
+    private static ClassCdd description(final String name) {
+        return colored(name, ClassType.DESCRIPTION);
+    }
+
+    private static ClassCdd partyPlaceThing(final String name) {
+        return colored(name, ClassType.PARTY_PLACE_THING);
     }
 
     /** A generalization {@code source --|> target} registered the way ingestion does. */
