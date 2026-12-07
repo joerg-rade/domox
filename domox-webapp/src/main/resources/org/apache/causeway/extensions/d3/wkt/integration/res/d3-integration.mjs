@@ -236,6 +236,64 @@
     }
 
     /**
+     * The transform that pins a legend to a point given in **CSS pixels** from the container's top-left
+     * corner, whatever the main SVG's `viewBox` fit happens to be doing.
+     *
+     * The UML renderers give the SVG a `viewBox` of the model's own canvas and `preserveAspectRatio
+     * ="xMidYMid meet"`, while the element itself is `width:100%`.  One user unit therefore maps to
+     * `scale` pixels (the smaller of the two axis fits) and the drawing is centred inside the element,
+     * leaving a letterbox on whichever axis has slack.  A fixed `translate(2, top)` in user units
+     * therefore drifts with the container's width — and jumps once the element is wider than the
+     * canvas' aspect ratio, because the letterbox appears — which is why the legend used to sit at a
+     * different offset on every screen size.  Measuring the element's live rectangle recovers both the
+     * scale and the letterbox offset; the trailing `scale(1 / (k * scale))` then cancels both the
+     * canvas fit and the legend's own `k`, so its `* k` sizes and its 2px inset land as constant CSS
+     * pixels.  At the size the renderers lay the SVG out for, `scale` is exactly `1 / k`, so this
+     * reduces to the old `translate(x * k, y * k)` at init and only differs once the container has
+     * changed width.
+     *
+     * @param k the legend's own scale factor (`canvasWidth / availableWidth`), the one its sizes use.
+     */
+    function umlLegendTransform(svg, canvasWidth, canvasHeight, k, xPx, yPx) {
+        var node = svg.node();
+        var rect = (node && node.getBoundingClientRect) ? node.getBoundingClientRect() : null;
+        var w = rect ? rect.width : 0;
+        var h = rect ? rect.height : 0;
+        var scale = (w > 0 && h > 0 && canvasWidth > 0 && canvasHeight > 0)
+            ? Math.min(w / canvasWidth, h / canvasHeight)
+            : 0;
+        if (!isFinite(scale) || scale <= 0) {
+            // Not laid out yet (a hidden Causeway tab measures 0): assume the fit the renderers lay the
+            // SVG out for, which is exactly the old `translate(x * k, y * k)`.  The resize observer
+            // re-anchors it as soon as the container has a size.
+            scale = 1 / (k || 1);
+            w = canvasWidth * scale;
+            h = canvasHeight * scale;
+        }
+        var offsetX = (w - canvasWidth * scale) / 2;
+        var offsetY = (h - canvasHeight * scale) / 2;
+        return 'translate(' + ((xPx - offsetX) / scale) + ',' + ((yPx - offsetY) / scale) + ')'
+            + ' scale(' + (1 / (k * scale)) + ')';
+    }
+
+    /**
+     * Calls `fn` whenever the container's box changes size — the trigger a legend anchored in CSS pixels
+     * needs, because the renderers fit the model's canvas into the container, so its on-screen position
+     * depends on the container's width.  `ResizeObserver` catches every cause — a window resize, a
+     * Causeway tab being revealed, a sidebar toggling — and fires once on observe, which re-anchors a
+     * container that was not measurable at init (a hidden tab reports 0).  A plain window resize is the
+     * fallback where `ResizeObserver` is absent.
+     */
+    function onContainerResize(containerEl, fn) {
+        if (!containerEl || !fn) return;
+        if (typeof ResizeObserver === 'function') {
+            new ResizeObserver(function () { fn(); }).observe(containerEl);
+        } else if (typeof window !== 'undefined') {
+            window.addEventListener('resize', fn);
+        }
+    }
+
+    /**
      * A bird's-eye minimap: the whole drawing in one small box, with a rectangle marking the part of it
      * the main view is showing — so a reader who has zoomed into a corner can see where they are, and get
      * back out, without hunting for the zoom-out gesture.
@@ -553,7 +611,8 @@
             });
 
         // ---- the legend, pinned to the left of the drawing, under the minimap ----
-        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 2));
+        var legend = appendUmlLegend(svg, data, cw, ch, available, legendTopPx(containerEl, 2));
+        if (legend) onContainerResize(containerEl, legend.reanchor);
 
         // ---- zoom & pan: the drawing is static, the view need not be ----
         var zoomBehavior = null;
@@ -894,7 +953,8 @@
         }
 
         // ---- the legend, pinned to the left of the drawing, under the minimap ---- (it now lists the archetypes too)
-        appendUmlLegend(svg, data, cw, available, legendTopPx(containerEl, 2));
+        var legend = appendUmlLegend(svg, data, cw, ch, available, legendTopPx(containerEl, 2));
+        if (legend) onContainerResize(containerEl, legend.reanchor);
 
         var zoomBehavior = null;
         if (config.enableZoom !== false) {
@@ -1582,7 +1642,7 @@
      * @param topPx the legend's top in CSS pixels (see {@link legendTopPx}); the minimap owns the corner
      *              itself, so a legend drawn under one starts below it.  Defaults to the old corner inset.
      */
-    function appendUmlLegend(svg, data, canvasWidth, availableWidth, topPx) {
+    function appendUmlLegend(svg, data, canvasWidth, canvasHeight, availableWidth, topPx) {
         var linkKinds = {};
         (data.links || []).forEach(function (l) { linkKinds[l.kind] = true; });
 
@@ -1595,7 +1655,7 @@
             if (item.kind === 'archetype') return !!archetypes[item.color];
             return linkKinds[item.kind];
         });
-        if (entries.length === 0) return;
+        if (entries.length === 0) return null;
 
         var k = canvasWidth / (availableWidth || canvasWidth);
         var pad = 10 * k;
@@ -1607,11 +1667,13 @@
         // further, at the end of this function.
         var boxWidth = Math.min(330 * k, canvasWidth - 14 * k);
 
-        // The legend is pinned to the canvas' left edge, tight under the minimap: `2 * k` is the same
-        // left inset the minimap has, so the two line up down the canvas' frame.
+        // The legend is pinned to the container's left edge, tight under the minimap: `2` CSS pixels is the
+        // same left inset the minimap has, so the two line up down the container's frame.  The transform
+        // cancels the canvas fit (see `umlLegendTransform`), so the inset and the text size are the same at
+        // every container width rather than drifting with the `viewBox` scale.
         var legend = svg.append('g')
             .attr('class', 'uml-legend')
-            .attr('transform', 'translate(' + 2 * k + ',' + (topPx || 2) * k + ')');
+            .attr('transform', umlLegendTransform(svg, canvasWidth, canvasHeight, k, 2, topPx || 2));
 
         var box = legend.append('rect')
             .attr('width', boxWidth)
@@ -1715,6 +1777,16 @@
         if (widest > 0) {
             box.attr('width', Math.min(pad * 2 + sample + 8 * k + widest, canvasWidth - 14 * k));
         }
+
+        // The legend's on-screen position is derived from the container's width (the renderers fit the
+        // model's canvas into it), so hand the caller a way to re-anchor it when that width changes —
+        // rather than leaving the init-time transform in place, which is what let the inset drift.
+        return {
+            reanchor: function () {
+                legend.attr('transform',
+                    umlLegendTransform(svg, canvasWidth, canvasHeight, k, 2, topPx || 2));
+            }
+        };
     }
 
     /**
