@@ -186,13 +186,17 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   (`ObjectComponentFactoryAbstract` + `appliesExclusivelyIf`, the `Component` name clash, never holding
   the pojo in the panel), tab labels coming from the layout XML, and when the bootstrap is *not* needed →
   `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md` §9.
-- **Finding code** → use the `search_codebase` tool for a regex/text hunt, and the JetBrains tools
-  (`search_symbol`, then `analyze_calls` for who-calls-what — the IDE's call hierarchy, not text search).
+- **Finding code** → use the `search_codebase` tool for a regex/text hunt, the IDE's `search_file` for a
+  file by name (glob, returns project-relative paths — cheaper than `find`, and it will not mistake a
+  Kotlin `.kt` for a Java `.java`), and the JetBrains tools (`search_symbol`, then `analyze_calls` for
+  who-calls-what — the IDE's call hierarchy, not text search).
   `grep -rn` + `find` still work, but a session that used 31 greps and 11 finds and **zero**
   `search_codebase` calls spent more turns on locating code than it needed to. Keep the pattern
   **selective**: a bare punctuation char or a common word fills the ~48 KB cap and answers nothing — the
   worst measured offender is the unanchored `Node` (**101.6 KB**, the 2026-12-03 session's single largest
-  result: it matches `ClassDiagram.kt`, the D3 client *and* the Jena adapter), and `class` is the same trap;
+  result: it matches `ClassDiagram.kt`, the D3 client *and* the Jena adapter), `class` is the same trap,
+  and `dddArchetype` filled it again (a ~99 KB batch of its case-variants — it is a JPA column, a Java
+  field *and* a SQL literal, so a query listing them is one branch written three times; write it once);
   anchor it instead (`\bLegend\b`, or two alternatives), and for who-calls-what go straight to `search_symbol` →
   `analyze_calls`, which return locations rather than file bodies.
 - **Re-reading a file you have already read or edited → read the *region*, not the whole file.** The

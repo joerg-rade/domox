@@ -1,11 +1,14 @@
 package domox.dom.requirements;
 
 import domox.dom.UcResources;
+import domox.dom.crc.model.AssociationType;
 import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
+import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
+import domox.dom.crc.model.ModelConsistency;
 import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.DomainModels;
 import domox.dom.crc.service.ModelSynthesis;
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -210,6 +214,35 @@ class CorpusIngestionTest {
         verify(skillNormalisation).normalise(model);
     }
 
+    /**
+     * Phase 2f is the reason the model never draws an is-a edge across two differing archetypes: the
+     * pipeline reconciles each class's DDD archetype with the inheritance the model now draws.  This
+     * pins the <em>wiring</em> — that ingestion actually runs the pass — not the pass itself (that is
+     * {@code ModelConsistencyTest}'s job).  A seeded contradiction (a value object inheriting an
+     * entity) must be gone after the document is loaded.
+     */
+    @Test
+    void loadUcDocumentReconcilesTheDddArchetypesWithTheInheritance() {
+        // given — a model whose child (a value object) inherits from an entity: a DDD contradiction
+        final DomainModel model = new DomainModel();
+        final ClassCdd party = classified("Party", DddArchetype.ENTITY);
+        final ClassCdd store = classified("Store", DddArchetype.VALUE_OBJECT);
+        final CollaboratorCdd edge = seedGeneralization(model, store, party);
+        assertThat(ModelConsistency.isCrossArchetypeGeneralization(edge)).isTrue();
+
+        final Corpus corpus = stubCorpusLookup();
+        when(corpus.getDomainModel()).thenReturn(model);
+        final Document document = analysedDocument("text", corpus);
+        stubPipeline(document, model, List.of());
+
+        // when
+        ingestion.loadUcDocument(UC_FILE);
+
+        // then — Phase 2f ran: the child took its parent's archetype, and the edge no longer crosses
+        assertThat(store.dddArchetype).isEqualTo(DddArchetype.ENTITY);
+        assertThat(ModelConsistency.isCrossArchetypeGeneralization(edge)).isFalse();
+    }
+
     /** The batch entry point visits every bundled {@code UC*.md} file. */
     @Test
     void loadSampleFilesChecksEveryBundledUseCase() {
@@ -260,5 +293,22 @@ class CorpusIngestionTest {
         when(documents.createSentences(eq(document), any())).thenReturn(List.of());
         when(ruleMatches.listAllForDocument(document)).thenReturn(List.of());
         when(ruleMatches.createCandidatesFrom(anyList(), eq(model))).thenReturn(candidates);
+    }
+
+    /** A class with no members, classified with the given DDD archetype (for a seeded contradiction). */
+    private static ClassCdd classified(final String name, final DddArchetype archetype) {
+        final ClassCdd clazz = new ClassCdd(name, new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        clazz.dddArchetype = archetype;
+        return clazz;
+    }
+
+    /** A generalization {@code source --|> target}, registered on the model the way ingestion does. */
+    private static CollaboratorCdd seedGeneralization(final DomainModel model, final ClassCdd source,
+                                                      final ClassCdd target) {
+        final CollaboratorCdd edge = new CollaboratorCdd(
+                source.getCandidateName() + "_" + target.getCandidateName(), source, target);
+        edge.setType(AssociationType.GENERALIZATION);
+        model.collaboratorList.add(edge);
+        return edge;
     }
 }

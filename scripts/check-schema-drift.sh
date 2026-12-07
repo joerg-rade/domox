@@ -36,9 +36,9 @@
 set -uo pipefail
 
 DDL="${DOMOX_DDL:-domox-webapp/create-tables.sql}"
-CONTAINER="${DOMOX_DB_CONTAINER:-domox-db}"
-SCHEMA="${DOMOX_DB_SCHEMA:-domox}"
-PSQL_USER="${DOMOX_DB_USER:-postgres}"
+
+# shellcheck source=scripts/lib/db.sh
+. "$(dirname "$0")/lib/db.sh"
 
 [ -f "$DDL" ] || { echo "ERROR: $DDL not found (run the app once to regenerate it)"; exit 2; }
 
@@ -89,8 +89,7 @@ if [ -z "$current_hash" ] || [ "$current_hash" != "$recorded_hash" ]; then
     printf '%s\n' "$current_hash" > "$PROJECTION" 2>/dev/null || true
   fi
 fi
-docker ps --format '{{.Names}}' | grep -qx "$CONTAINER" \
-  || { echo "ERROR: container $CONTAINER is not running"; exit 2; }
+domox_db_require_container
 
 # Extract "<table>\t<lowercase column names>" pairs from the DDL.
 # - fields are separated by commas (types never contain commas)

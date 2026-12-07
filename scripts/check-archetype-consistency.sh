@@ -37,12 +37,9 @@
 # database to read, so the offline half (ModelConsistencyTest) is what CI covers.
 set -uo pipefail
 
-CONTAINER="${DOMOX_DB_CONTAINER:-domox-db}"
-SCHEMA="${DOMOX_DB_SCHEMA:-domox}"
-PSQL_USER="${DOMOX_DB_USER:-postgres}"
-
-docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER" \
-  || { echo "ERROR: container $CONTAINER is not running (start it: docker start $CONTAINER)"; exit 2; }
+# shellcheck source=scripts/lib/db.sh
+. "$(dirname "$0")/lib/db.sh"
+domox_db_require_container
 
 # DddArchetype and AssociationType are persisted by ORDINAL (EclipseLink default; see the enums'
 # javadoc, which pin the order as a storage contract), so the SQL compares ordinals:
