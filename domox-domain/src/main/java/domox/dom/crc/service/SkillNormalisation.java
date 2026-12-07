@@ -24,7 +24,7 @@ import java.util.List;
  * pattern-normalisation story.  Where {@link ModelSynthesis} (Phase 2d) applies the Fowler
  * abstractions P1–P7 from {@link PatternVocabulary}, this pass applies the patterns that have no
  * closed vocabulary in code and are instead described in the {@link PatternCatalogue} — the
- * <em>mechanical</em> ones.  Today that is P11 ({@code ServiceType}).
+ * <em>mechanical</em> ones.  Today that is P11 ({@code ServiceType}) and P12 ({@code ProductType}).
  *
  * <p><b>Mechanical here, judgement over MCP.</b>  A pattern is mechanical when its members are
  * recognised by a head noun ({@code *Service}), and a judgement when the discriminator is open-ended
@@ -74,6 +74,7 @@ public class SkillNormalisation {
     private final CollaboratorCandidates collaboratorCandidates;
     private final Reviews reviews;
     private final SubDomains subDomains;
+    private final ClassArchetypeClassifier archetypeClassifier;
 
     @Inject
     public SkillNormalisation(
@@ -81,12 +82,14 @@ public class SkillNormalisation {
             final ClassCandidates classCandidates,
             final CollaboratorCandidates collaboratorCandidates,
             final Reviews reviews,
-            final SubDomains subDomains) {
+            final SubDomains subDomains,
+            final ClassArchetypeClassifier archetypeClassifier) {
         this.catalogue = catalogue;
         this.classCandidates = classCandidates;
         this.collaboratorCandidates = collaboratorCandidates;
         this.reviews = reviews;
         this.subDomains = subDomains;
+        this.archetypeClassifier = archetypeClassifier;
     }
 
     // ==================================================================
@@ -120,6 +123,9 @@ public class SkillNormalisation {
                 continue;
             }
             rootClass.setClassType(catalogue.archetype(pattern));
+            // The DDD identity distinction is derived from the Coad archetype, so it must be
+            // suggested *after* setClassType — exactly as CorpusIngestion does (Phase 2b).
+            rootClass.setDddArchetype(archetypeClassifier.suggestDddArchetype(rootClass));
             if (!rootClass.isApproved()) {
                 reviews.approveAsAgent(rootClass, catalogue.reason(pattern));
                 rootsDeclared++;

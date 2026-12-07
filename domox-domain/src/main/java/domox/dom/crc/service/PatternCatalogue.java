@@ -20,7 +20,7 @@ import java.util.Set;
 
 /**
  * The <b>analysis-pattern catalogue</b>: the machine-readable description of the normalisation
- * patterns P10 and P11, read from one Markdown resource and handed to the two things that apply
+ * patterns P10–P13, read from one Markdown resource and handed to the two things that apply
  * them — {@link SkillNormalisation} (the mechanical half, Phase 2e) and {@code ModelAuthoringMcpTools}
  * (the judgement half, over MCP).
  *
@@ -56,8 +56,15 @@ public class PatternCatalogue {
     /** The P10 pattern: a {@code Pet}'s state is an {@code Observation} of the pet, not a subtype. */
     public static final String PET_STATE = "pet-state";
 
+    /** The P12 pattern: a kind of product is a {@code Description}, not a subclass. */
+    public static final String PRODUCT_TYPE = "product-type";
+
+    /** The P13 pattern: a {@code Product}'s qualifier is an {@code Observation} of the product, not a subtype. */
+    public static final String PRODUCT_STATE = "product-state";
+
     /** Every pattern the catalogue describes. */
-    private static final Set<String> PATTERNS = Set.of(SERVICE_TYPE, PET_STATE);
+    private static final Set<String> PATTERNS =
+            Set.of(SERVICE_TYPE, PET_STATE, PRODUCT_TYPE, PRODUCT_STATE);
 
     private static final String ROOT = "root";
     private static final String ARCHETYPE = "archetype";

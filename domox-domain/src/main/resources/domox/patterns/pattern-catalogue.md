@@ -35,6 +35,24 @@ is no closed vocabulary for the adjectives — `Aggressive`, `Unwell`, `Adoptabl
 this is **not** mechanical. The agent declares `PetState`, links it to `Pet` with an association, and
 rejects the state classes (`WRONG_CANDIDATE_TYPE`), guided by the keys below.
 
+## P12 — `ProductType` (mechanical)
+
+A compound ending in `Product` (`PetProduct`, `SecurityProduct`, `WellnessProduct`, …) is a *kind* of
+product, not a subclass of `Product`: it is a `Description` that classifies products, exactly as
+`ServiceType` classifies services and `Money` classifies a fee. The pass declares `ProductType` as a
+`DESCRIPTION`, re-parents every `*Product` kind onto it, and flattens the old `*Product --|> Product`
+edges. The bare `Product` (`base`) is left as the concept the descriptions classify — re-parenting it
+onto its own description would invert the relationship.
+
+## P13 — `ProductState` (judgement)
+
+A `*Product` class whose discriminator is an adjective (`AppropriateProduct`, `SuitableProduct`,
+`RelatedProduct`, …) is a *qualifier* of a product — a state, not a subtype (the review's Finding 2
+calls these "qualifiers of a relationship or an attribute", the same shape as the `*Pet` states). The
+adjectives are open-ended, so this is **not** mechanical. The agent declares `ProductState`, links it
+to `Product` with an association, and rejects the qualifier classes (`WRONG_CANDIDATE_TYPE`), guided by
+the keys below.
+
 ## The machine-readable block
 
 ```properties
@@ -53,4 +71,20 @@ pet-state.mechanical = false
 pet-state.host = Pet
 pet-state.association = Pet has PetState
 pet-state.reason = P10: a Pet's state is an Observation of the Pet, not a subtype.
+
+# --- P12: ProductType (mechanical — applied by SkillNormalisation, Phase 2e) ---
+product-type.root = ProductType
+product-type.archetype = DESCRIPTION
+product-type.mechanical = true
+product-type.head-nouns = product
+product-type.base = Product
+product-type.reason = P12: a kind of product is a Description (ProductType), not a subclass of Product.
+
+# --- P13: ProductState (judgement — applied by the agent over ModelAuthoringMcpTools) ---
+product-state.root = ProductState
+product-state.archetype = MOMENT_INTERVAL
+product-state.mechanical = false
+product-state.host = Product
+product-state.association = Product has ProductState
+product-state.reason = P13: a Product's qualifier is an Observation of the Product, not a subtype.
 ```

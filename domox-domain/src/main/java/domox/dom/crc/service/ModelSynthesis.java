@@ -90,6 +90,7 @@ public class ModelSynthesis {
     private final Reviews reviews;
     private final SubDomains subDomains;
     private final RepositoryService repositoryService;
+    private final ClassArchetypeClassifier archetypeClassifier;
 
     @Inject
     public ModelSynthesis(
@@ -97,12 +98,14 @@ public class ModelSynthesis {
             final CollaboratorCandidates collaboratorCandidates,
             final Reviews reviews,
             final SubDomains subDomains,
-            final RepositoryService repositoryService) {
+            final RepositoryService repositoryService,
+            final ClassArchetypeClassifier archetypeClassifier) {
         this.classCandidates = classCandidates;
         this.collaboratorCandidates = collaboratorCandidates;
         this.reviews = reviews;
         this.subDomains = subDomains;
         this.repositoryService = repositoryService;
+        this.archetypeClassifier = archetypeClassifier;
     }
 
     // ==================================================================
@@ -268,6 +271,9 @@ public class ModelSynthesis {
             return null;
         }
         clazz.setClassType(archetype);
+        // The DDD identity distinction is derived from the Coad archetype, so it must be
+        // suggested *after* setClassType — exactly as CorpusIngestion does (Phase 2b).
+        clazz.setDddArchetype(archetypeClassifier.suggestDddArchetype(clazz));
         if (!clazz.isApproved()) {
             reviews.approveAsAgent(clazz, DECLARE_REASON);
         }

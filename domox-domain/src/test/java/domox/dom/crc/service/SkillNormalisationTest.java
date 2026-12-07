@@ -5,11 +5,13 @@ import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.CollaboratorCdd;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.Review;
 import domox.dom.crc.model.ReviewRationale;
 import domox.dom.crc.model.ReviewStatus;
 import domox.dom.crc.model.SubDomain;
+import domox.dom.rules.NlpProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,6 +56,10 @@ class SkillNormalisationTest {
     /** The shipped catalogue — the pass reads the real patterns, so the two cannot drift in the test. */
     private final PatternCatalogue catalogue = new PatternCatalogue();
 
+    /** A real classifier — its {@code suggestDddArchetype} reads only the Coad archetype and shape. */
+    private final ClassArchetypeClassifier archetypeClassifier =
+            new ClassArchetypeClassifier(new NlpProperties());
+
     private SkillNormalisation classUnderTest;
 
     /** What the faked {@code ClassCandidates} has — keyed by candidate name, as the repository is. */
@@ -71,7 +77,7 @@ class SkillNormalisationTest {
         edges.clear();
         subDomainsByName.clear();
         classUnderTest = new SkillNormalisation(
-                catalogue, classCandidates, collaboratorCandidates, reviews, subDomains);
+                catalogue, classCandidates, collaboratorCandidates, reviews, subDomains, archetypeClassifier);
 
         when(classCandidates.findOrCreate(anyString(), any())).thenAnswer(invocation -> {
             final DomainModel model = invocation.getArgument(1);
@@ -175,8 +181,11 @@ class SkillNormalisationTest {
         final ClassCdd root = clazz("ServiceType");
         assertThat(root).isNotNull();
         assertThat(root.classType).isEqualTo(ClassType.DESCRIPTION);
+        // the DDD distinction is set alongside the Coad archetype: a DESCRIPTION root is a Value Object
+        assertThat(root.dddArchetype).isEqualTo(DddArchetype.VALUE_OBJECT);
         assertThat(root.isApproved()).isTrue();
-        assertThat(report.rootsDeclared()).isEqualTo(1);
+        // P12 declares ProductType alongside P11's ServiceType — both are mechanical roots
+        assertThat(report.rootsDeclared()).isEqualTo(2);
     }
 
     @Test
@@ -221,6 +230,32 @@ class SkillNormalisationTest {
         // then
         assertThat(classes).doesNotContainKey("PetState");
         assertThat(edges).doesNotContainKey("AggressivePet_PetState");
+        // P13 (ProductState) is a judgement too — the pass must not declare its root either
+        assertThat(classes).doesNotContainKey("ProductState");
+    }
+
+    // ------------------------------------------------------------------
+    // P12 — declare the root and re-parent the members
+    // ------------------------------------------------------------------
+
+    @Test
+    void normalise_reparentsAProductKindOntoProductType() {
+        // given — P12: a *Product compound is a *kind* of product, a Description
+        final DomainModel model = modelWith("WellnessProduct", "Product");
+
+        // when
+        classUnderTest.normalise(model);
+
+        // then
+        final CollaboratorCdd edge = edges.get("WellnessProduct_ProductType");
+        assertThat(edge).isNotNull();
+        assertThat(edge.getType()).isEqualTo(AssociationType.GENERALIZATION);
+        assertThat(edge.getSource().getCandidateName()).isEqualTo("WellnessProduct");
+        assertThat(edge.getTarget().getCandidateName()).isEqualTo("ProductType");
+        assertThat(edge.isApproved()).isTrue();
+        assertThat(clazz("ProductType").classType).isEqualTo(ClassType.DESCRIPTION);
+        // the base concept "Product" is left un-re-parented, exactly as "Service" is
+        assertThat(edges).doesNotContainKey("Product_ProductType");
     }
 
     // ------------------------------------------------------------------
@@ -272,7 +307,7 @@ class SkillNormalisationTest {
         final SkillNormalisation.SkillReport report = classUnderTest.normalise(model);
 
         // then
-        assertThat(report.coreAssignments()).isEqualTo(1);
+        assertThat(report.coreAssignments()).isEqualTo(2);
         assertThat(subDomainsByName).containsKey(ModelSynthesis.CORE_SUB_DOMAIN);
         assertThat(clazz("ServiceType").getSubDomain().getName())
                 .isEqualTo(ModelSynthesis.CORE_SUB_DOMAIN);

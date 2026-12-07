@@ -5,6 +5,7 @@ import domox.dom.crc.model.Candidate;
 import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.CollaboratorCdd;
+import domox.dom.crc.model.DddArchetype;
 import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.PatternAbstraction;
 import domox.dom.crc.model.Review;
@@ -12,6 +13,7 @@ import domox.dom.crc.model.ReviewRationale;
 import domox.dom.crc.model.ReviewStatus;
 import domox.dom.crc.model.SubDomain;
 import domox.dom.crc.model.SubDomainClassification;
+import domox.dom.rules.NlpProperties;
 import org.apache.causeway.applib.services.repository.RepositoryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,10 @@ class ModelSynthesisTest {
     @Mock SubDomains subDomains;
     @Mock RepositoryService repositoryService;
 
+    /** A real classifier — its {@code suggestDddArchetype} reads only the Coad archetype and shape. */
+    private final ClassArchetypeClassifier archetypeClassifier =
+            new ClassArchetypeClassifier(new NlpProperties());
+
     private ModelSynthesis classUnderTest;
 
     /** What the faked {@code ClassCandidates} has — keyed by candidate name, as the repository is. */
@@ -76,7 +82,8 @@ class ModelSynthesisTest {
         edges.clear();
         subDomainsByName.clear();
         classUnderTest = new ModelSynthesis(
-                classCandidates, collaboratorCandidates, reviews, subDomains, repositoryService);
+                classCandidates, collaboratorCandidates, reviews, subDomains, repositoryService,
+                archetypeClassifier);
 
         when(classCandidates.findOrCreate(anyString(), any())).thenAnswer(invocation -> {
             final DomainModel model = invocation.getArgument(1);
@@ -296,6 +303,10 @@ class ModelSynthesisTest {
         assertThat(report.abstractionsPresent()).isEqualTo(PatternAbstraction.values().length);
         assertThat(clazz("PartyRole").classType).isEqualTo(ClassType.ROLE);
         assertThat(clazz("PartyRole").isApproved()).isTrue();
+        // the DDD distinction is set alongside the Coad archetype, from the declared archetype
+        assertThat(clazz("Money").dddArchetype).isEqualTo(DddArchetype.VALUE_OBJECT);
+        assertThat(clazz("Party").dddArchetype).isEqualTo(DddArchetype.ENTITY);
+        assertThat(clazz("Observation").dddArchetype).isEqualTo(DddArchetype.ENTITY);
         // the review's Finding 1: the model had no Organization at all
         assertThat(clazz("Organization").isApproved()).isTrue();
     }

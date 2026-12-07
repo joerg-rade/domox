@@ -181,6 +181,26 @@ after a wipe.
 `ServiceType`, but not the bare `Service` (the catalogue's `base`): `ServiceType` *describes* services,
 so re-parenting the concept onto its own description would invert the relationship.
 
+### 6.2 P12 and P13 — the product family (2026-12-07)
+
+The same hybrid shape was applied to the review's Finding 2 `Product` family, and — like services — it
+needed **both** halves, because the family holds two different things:
+
+| | P12 — `ProductType` | P13 — `ProductState` |
+|---|---|---|
+| **Kind** | *mechanical* (a closed head-noun vocabulary) | *judgement* (open-ended adjectives) |
+| **Applied by** | `SkillNormalisation` — Phase 2e | the agent, over MCP |
+| **Root** | `ProductType`, a `DESCRIPTION` | `ProductState`, a `MOMENT_INTERVAL` |
+| **Shape** | each `*Product` **kind** (`WellnessProduct`, `PetProduct`, …) re-parented onto `ProductType`; the old `*Product --\|> Product` edges flattened | `ProductState` linked to `Product` by an association (`Product has ProductState`); the `*Product` **qualifiers** (`AppropriateProduct`, `SuitableProduct`, …) rejected (`WRONG_CANDIDATE_TYPE`) |
+| **Home** | `Core` | — |
+
+The base concept is again left alone: `ProductType` *describes* products, so the bare `Product`
+(catalogue's `base`) is not re-parented onto it. The two roots are distinct, because a single catalogue
+entry carries a single `mechanical` flag: the *kind* is a rule (`product-type`), the *qualifier* is a
+judgement (`product-state`). (The mechanical rule recognises a member by the head noun `product`, so it
+matches the whole family; the agent's judgement then decides which of the re-parented members are
+really qualifiers and rejects those.)
+
 ## 7. Validation harness
 
 No new harness: the pass is measured by the harnesses that already exist.
@@ -217,6 +237,14 @@ creating duplicates.
 - [x] Wave 5 — the catalogue served over MCP (`AnalysisPatternsMcp` resource +
       `McpSkills#PATTERN_CATALOGUE`), guarded by `DomainModelingSkillsMcpTest`
 - [x] Wave 5 — decisions recorded in `DECISIONS.md` §2.4; see §6.1
+- [x] Wave 6 — **P12** (`ProductType`, mechanical) and **P13** (`ProductState`, judgement) added to the
+      catalogue (`product-type` / `product-state`), so the `*Product` kinds are re-parented by
+      `SkillNormalisation` and the `*Product` qualifiers are the agent's over MCP; see §6.2
+- [x] Wave 6 — every `classType` writer (`ModelSynthesis#declare`, `SkillNormalisation`,
+      `ModelAuthoringMcpTools#createClassCandidate`) now sets `dddArchetype` too, via
+      `ClassArchetypeClassifier#suggestDddArchetype` — the pattern **roots** (`BusinessRule`, `Money`,
+      `PostingRule`, `Quantity`, `TimePeriod`, `ServiceType`, `ProductType`) no longer sit at the
+      `dddarchetype` default (`ENTITY`)
 
 ## 9. Measured effect (live `domox` schema, 2026-11-30)
 

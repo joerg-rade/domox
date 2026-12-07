@@ -56,8 +56,9 @@ class ModelAuthoringMcpToolsIntegTest extends ApplicationIntegTestAbstract {
         // when
         final var patterns = modelAuthoringMcpTools.listPatternCatalogue();
 
-        // then — both patterns, each naming its root, archetype and reason
-        assertThat(patterns).extracting("pattern").containsExactly("pet-state", "service-type");
+        // then — all four patterns, each naming its root, archetype and reason
+        assertThat(patterns).extracting("pattern")
+                .containsExactly("pet-state", "product-state", "product-type", "service-type");
         assertThat(patterns).allSatisfy(pattern -> {
             assertThat(pattern.root()).isNotBlank();
             assertThat(pattern.archetype()).isNotNull();

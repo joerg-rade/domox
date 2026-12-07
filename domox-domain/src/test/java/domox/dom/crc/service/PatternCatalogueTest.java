@@ -65,7 +65,8 @@ class PatternCatalogueTest {
     void theShippedCatalogue_parses() {
         // when / then — a missing or malformed resource fails here, not at boot
         assertThat(catalogue.patterns())
-                .containsExactlyInAnyOrder(PatternCatalogue.SERVICE_TYPE, PatternCatalogue.PET_STATE);
+                .containsExactlyInAnyOrder(PatternCatalogue.SERVICE_TYPE, PatternCatalogue.PET_STATE,
+                        PatternCatalogue.PRODUCT_TYPE, PatternCatalogue.PRODUCT_STATE);
     }
 
     @Test
@@ -91,9 +92,32 @@ class PatternCatalogueTest {
     }
 
     @Test
+    void productType_isMechanical_withTheExpectedShape() {
+        // when / then — P12, the mechanical product pattern SkillNormalisation applies itself
+        assertThat(catalogue.isMechanical(PatternCatalogue.PRODUCT_TYPE)).isTrue();
+        assertThat(catalogue.root(PatternCatalogue.PRODUCT_TYPE)).isEqualTo("ProductType");
+        assertThat(catalogue.archetype(PatternCatalogue.PRODUCT_TYPE)).isEqualTo(ClassType.DESCRIPTION);
+        assertThat(catalogue.headNouns(PatternCatalogue.PRODUCT_TYPE)).containsExactly("product");
+        assertThat(catalogue.base(PatternCatalogue.PRODUCT_TYPE)).isEqualTo("Product");
+        assertThat(catalogue.reason(PatternCatalogue.PRODUCT_TYPE)).isNotBlank();
+    }
+
+    @Test
+    void productState_isAJudgement_withHostAndAssociation() {
+        // when / then — P13, the judgement product pattern the agent applies over MCP
+        assertThat(catalogue.isMechanical(PatternCatalogue.PRODUCT_STATE)).isFalse();
+        assertThat(catalogue.root(PatternCatalogue.PRODUCT_STATE)).isEqualTo("ProductState");
+        assertThat(catalogue.archetype(PatternCatalogue.PRODUCT_STATE)).isEqualTo(ClassType.MOMENT_INTERVAL);
+        assertThat(catalogue.host(PatternCatalogue.PRODUCT_STATE)).isEqualTo("Product");
+        assertThat(catalogue.association(PatternCatalogue.PRODUCT_STATE)).isEqualTo("Product has ProductState");
+        assertThat(catalogue.reason(PatternCatalogue.PRODUCT_STATE)).isNotBlank();
+    }
+
+    @Test
     void mechanicalPatterns_listsOnlyTheRuleDecidableOnes() {
-        // when / then — P11 is mechanical, P10 is not
-        assertThat(catalogue.mechanicalPatterns()).containsExactly(PatternCatalogue.SERVICE_TYPE);
+        // when / then — P11 and P12 are mechanical, P10 and P13 are not (sorted by name)
+        assertThat(catalogue.mechanicalPatterns())
+                .containsExactly(PatternCatalogue.PRODUCT_TYPE, PatternCatalogue.SERVICE_TYPE);
     }
 
     // --- the failure modes ---

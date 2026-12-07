@@ -19,6 +19,7 @@ import domox.dom.crc.model.ClassCdd;
 import domox.dom.crc.model.ClassType;
 import domox.dom.crc.model.CollaboratorCdd;
 import domox.dom.crc.model.DomainModel;
+import domox.dom.crc.service.ClassArchetypeClassifier;
 import domox.dom.crc.service.ClassCandidates;
 import domox.dom.crc.service.CollaboratorCandidates;
 import domox.dom.crc.service.DomainModels;
@@ -29,11 +30,11 @@ import domox.dom.crc.service.Reviews;
  * Exposes <b>model authoring</b> to LLM clients over MCP (Model Context Protocol) — the tools that
  * let an agent write a <em>judgement</em> pattern into the model, where no rule can.
  *
- * <p><b>Why this exists.</b>  The mechanical patterns (P1–P7, P11) are applied by the pipeline —
+ * <p><b>Why this exists.</b>  The mechanical patterns (P1–P7, P11, P12) are applied by the pipeline —
  * {@code ModelSynthesis} and {@code SkillNormalisation} — because a rule can decide them.  A judgement
- * pattern (P10, {@code PetState}) cannot: its discriminator is an open-ended adjective, so somebody
- * must decide class by class.  That somebody is the agent, and these tools are how it writes the
- * decision down.  They are the write half of the {@link PatternCatalogue}, whose read half is
+ * pattern (P10, {@code PetState}; P13, {@code ProductState}) cannot: its discriminator is an open-ended
+ * adjective, so somebody must decide class by class.  That somebody is the agent, and these tools are
+ * how it writes the decision down.  They are the write half of the {@link PatternCatalogue}, whose read half is
  * {@link #listPatternCatalogue()}.</p>
  *
  * <p><b>Thin wrappers, not a second model layer.</b>  Each tool delegates to the domain services the
@@ -64,6 +65,7 @@ public class ModelAuthoringMcpTools {
     private final Reviews reviews;
     private final DomainModels domainModels;
     private final PatternCatalogue catalogue;
+    private final ClassArchetypeClassifier archetypeClassifier;
     private final TransactionTemplate transactionTemplate;
 
     @Inject
@@ -73,12 +75,14 @@ public class ModelAuthoringMcpTools {
             final Reviews reviews,
             final DomainModels domainModels,
             final PatternCatalogue catalogue,
+            final ClassArchetypeClassifier archetypeClassifier,
             final PlatformTransactionManager transactionManager) {
         this.classCandidates = classCandidates;
         this.collaboratorCandidates = collaboratorCandidates;
         this.reviews = reviews;
         this.domainModels = domainModels;
         this.catalogue = catalogue;
+        this.archetypeClassifier = archetypeClassifier;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -130,6 +134,9 @@ public class ModelAuthoringMcpTools {
                         + "' is a blocked use-case noun and cannot be a class candidate");
             }
             clazz.setClassType(parsed);
+            // The DDD identity distinction is derived from the Coad archetype, so it must be
+            // suggested *after* setClassType — exactly as CorpusIngestion does (Phase 2b).
+            clazz.setDddArchetype(archetypeClassifier.suggestDddArchetype(clazz));
             if (!clazz.isApproved()) {
                 reviews.approveAsAgent(clazz, required);
             }
