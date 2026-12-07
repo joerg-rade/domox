@@ -390,6 +390,42 @@ const MEASURE_PACKAGES = `(() => {
 const outPackages = await send('Runtime.evaluate', { expression: MEASURE_PACKAGES, returnByValue: true });
 const p = JSON.parse(outPackages.result.value);
 
+// ---- measurement: the legend's left inset, at two container widths -----------
+
+// The legend is pinned to the container's left edge in *CSS pixels*, not in user units, because the
+// renderers fit the model's canvas into the container with `xMidYMid meet`: a fixed `translate(2, …)` in
+// user units drifts with the container's width, and jumps once the element is wider than the canvas'
+// aspect ratio (the letterbox appears).  The fixture's own width is exactly the one case where that bug
+// is invisible — `scale` is `1 / k` there — so a single measurement cannot express the property.  This
+// block measures the inset at the container's own width, widens the container so a horizontal letterbox
+// appears, waits for the ResizeObserver to re-anchor the legend, and measures again; the assertion is
+// that the two agree.  Run against a legend placed in user units, the second reading is ~152px instead
+// of ~2px.
+const MEASURE_LEGEND_INSET = `(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const container = document.getElementById('d3CanvasForce');
+  const svg = container ? container.querySelector('svg') : null;
+  const legend = svg ? svg.querySelector('g.uml-legend') : null;
+  if (!legend) return JSON.stringify({ error: 'the force renderer produced no uml-legend to measure' });
+  const insetOf = () => {
+    const r = legend.getBoundingClientRect();
+    const c = container.getBoundingClientRect();
+    return r.left - c.left;
+  };
+  const first = { width: Math.round(container.getBoundingClientRect().width), inset: insetOf() };
+  container.style.width = '1200px';
+  // The ResizeObserver callback runs on a later frame than the style change, so give it a beat before
+  // reading the re-anchored transform back.
+  await sleep(200);
+  const second = { width: Math.round(container.getBoundingClientRect().width), inset: insetOf() };
+  container.style.width = '';
+  return JSON.stringify({ first: first, second: second });
+})()`;
+
+const outLegendInset = await send('Runtime.evaluate',
+    { expression: MEASURE_LEGEND_INSET, returnByValue: true, awaitPromise: true });
+const li = JSON.parse(outLegendInset.result.value);
+
 // ---- assertions -------------------------------------------------------------
 
 const failures = [];
@@ -751,6 +787,29 @@ check('the overview\'s rows carry their explanations as tooltips',
     JSON.stringify(p.legendTitles));
 check('the legend box is measured to its widest row, not fixed wide',
     p.legendGap !== null && p.legendGap >= 0 && p.legendGap <= 40, `gap ${p.legendGap}px`);
+
+// ---- assertions: the legend's left inset is width-invariant ------------------
+
+if (li.error) {
+    console.error(`UML RENDER CHECK FAILED (legend inset): ${li.error}`);
+    process.exit(1);
+}
+// The legend is pinned to the container's left edge in *CSS pixels*, not in user units.  The renderers
+// fit the model's canvas into the container with `xMidYMid meet`, so a fixed `translate(2, …)` in user
+// units drifts with the container's width — and jumps once the element is wider than the canvas' aspect
+// ratio, because the letterbox appears — which is what made the inset sit at a different offset on every
+// screen size.  `umlLegendTransform` cancels both the canvas fit and the legend's own `k`, so the inset
+// lands at a constant 2px; `onContainerResize` re-anchors it when the container's width changes.  The
+// fixture's own width is the one case where a user-unit legend looks right, so the check has to resize.
+check('the legend hugs the container\'s left edge (2px) at its own width',
+    Math.abs(li.first.inset - 2) <= 1.5,
+    `inset ${li.first.inset.toFixed(1)}px at ${li.first.width}px wide`);
+check('the container actually changed width — the resize the invariance check needs',
+    li.second.width > li.first.width, `${li.first.width}px -> ${li.second.width}px`);
+check('the legend keeps the same left inset after the container widens (width-invariant, not user units)',
+    Math.abs(li.second.inset - 2) <= 1.5 && Math.abs(li.second.inset - li.first.inset) <= 1,
+    `inset ${li.first.inset.toFixed(1)}px at ${li.first.width}px -> `
+        + `${li.second.inset.toFixed(1)}px at ${li.second.width}px`);
 
 if (failures.length) {
     console.error(`\nUML RENDER CHECK FAILED (${failures.length}): ${failures.join('; ')}`);
