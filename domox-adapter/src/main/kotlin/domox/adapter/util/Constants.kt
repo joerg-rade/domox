@@ -1,4 +1,4 @@
-package domox
+package domox.adapter.util
 
 object Constants {
     const val pdfMimeType = "application/pdf"

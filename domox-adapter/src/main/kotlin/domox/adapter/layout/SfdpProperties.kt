@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration
  * `domox.layout.binary` and `domox.layout.timeout-seconds` onto [binary] and [timeoutSeconds]).
  *
  * The engine is a local binary, not a service, so there is no host/port here — the
- * counterpart of [domox.KrokiProperties], which configures the *remote* renderer this port
+ * counterpart of [domox.adapter.diagram.KrokiProperties], which configures the *remote* renderer this port
  * deliberately does not use: a layout is needed for every assembled diagram, and a diagram that
  * cannot be laid out is one the caller falls back to its own grid for, so an optional local
  * command is a better dependency than a network round trip.

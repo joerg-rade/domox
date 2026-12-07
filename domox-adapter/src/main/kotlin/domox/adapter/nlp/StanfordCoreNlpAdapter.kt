@@ -1,6 +1,6 @@
 package domox.adapter.nlp
 
-import domox.Constants
+import domox.adapter.util.Constants
 import domox.port.DocumentTO
 import domox.port.NlpPort
 import org.springframework.stereotype.Component

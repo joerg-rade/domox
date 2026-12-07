@@ -217,12 +217,12 @@ Where should the sfdp layout port live / be wired?
 turn — `.clinerules/hexagonal-architecture.md` §3 ("Define port interfaces inside `domox-domain`"),
 §4 ("Adapter classes use `domox.adapter.*`") and §6 (DI wiring) — and by a **worked example already
 in the repo**: `domox/port/DiagramPort.java` → `domox/adapter/diagram/KrokiDiagramAdapter.kt` →
-`domox/adapter/KrokiProperties.kt` → the `domox.kroki` block in `application.yml`. That is exactly
+`domox/adapter/diagram/KrokiProperties.kt` (it used to sit in the bare `domox` package) → the `domox.kroki` block in `application.yml`. That is exactly
 the shape `LayoutPort`/`SfdpLayoutAdapter`/`SfdpProperties`/`domox.layout` needed. Each question
 ends the turn and waits on a human, so it is the most expensive kind of "I didn't find it".
 
 **Proposed fix.** One line in `hexagonal-architecture.md` §4 (and its conformance checklist):
-**a new port is copied from `DiagramPort` → `KrokiDiagramAdapter` → `KrokiProperties`** — interface
+**a new port is copied from `DiagramPort` → `KrokiDiagramAdapter` → the `@ConfigurationProperties` class beside it** — interface
 in `domox-domain/…/port/`, `@Component` adapter under `domox.adapter.<area>`, a
 `@ConfigurationProperties` class beside it, and a commented block in `application.yml`. Name the
 four files; a template beats a rule.

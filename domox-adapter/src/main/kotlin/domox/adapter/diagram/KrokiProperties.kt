@@ -1,4 +1,4 @@
-package domox
+package domox.adapter.diagram
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Configuration

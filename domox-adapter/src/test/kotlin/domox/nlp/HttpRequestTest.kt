@@ -1,6 +1,6 @@
 package domox.adapter.nlp
 
-import domox.HttpRequest
+import domox.adapter.diagram.HttpRequest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.testcontainers.containers.GenericContainer

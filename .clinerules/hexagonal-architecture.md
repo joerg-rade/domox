@@ -110,8 +110,7 @@ the question an `ask_question` call otherwise spends a turn on:
 
 `LayoutPort` / `SfdpLayoutAdapter` / `SfdpProperties` / the `domox.layout` block were built by following
 exactly that example. The domain service then **constructor-injects the interface** (§6) — it never
-imports the adapter. (One caveat: `KrokiProperties.kt` itself sits in the bare `domox` package, which
-predates this rule — `SfdpProperties` is the correctly-placed example to copy.)
+imports the adapter.
 
 ### 5. Transfer Objects (TOs / DTOs)
 

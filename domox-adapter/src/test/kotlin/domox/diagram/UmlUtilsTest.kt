@@ -1,6 +1,5 @@
 package domox.adapter.diagram
 
-import domox.UmlUtils
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.testcontainers.containers.GenericContainer

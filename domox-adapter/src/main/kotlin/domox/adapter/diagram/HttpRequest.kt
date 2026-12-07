@@ -1,9 +1,10 @@
-package domox
+package domox.adapter.diagram
 
 import com.github.kittinunf.fuel.core.FuelManager
 import com.github.kittinunf.fuel.httpPost
 import com.github.kittinunf.fuel.json.responseJson
 import com.github.kittinunf.result.Result
+import domox.adapter.util.Constants
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -87,7 +88,7 @@ class HttpRequest(
      * Unlike [invokePlantUML] (which POSTs PlantUML source as a raw text body to
      * `/plantuml/svg`), DOT source must be sent as the JSON
      * `{"diagram_source": ...}` payload that Kroki's POST API expects — the same
-     * format used by [domox.GraphvizUtils.generateDiagram].
+     * format used by [GraphvizUtils.generateDiagram].
      *
      * No `diagram_options.layout` is sent here: Kroki honours the DOT source's own
      * `layout` graph attribute over the request options, so a hard-coded engine here

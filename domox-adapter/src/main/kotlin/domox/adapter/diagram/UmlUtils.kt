@@ -16,7 +16,7 @@
  *  specific language governing permissions and limitations
  *  under the License.
  */
-package domox
+package domox.adapter.diagram
 
 class UmlUtils {
 

@@ -1,6 +1,5 @@
 package domox.adapter.diagram
 
-import domox.HttpRequest
 import domox.port.ExtendedDependencyFactory
 import domox.port.ExtendedDependencyTO
 import domox.port.SentenceTO

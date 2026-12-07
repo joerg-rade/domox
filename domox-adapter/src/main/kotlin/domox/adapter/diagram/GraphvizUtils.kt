@@ -1,4 +1,4 @@
-package domox
+package domox.adapter.diagram
 
 import java.net.URI
 import java.net.http.HttpClient
