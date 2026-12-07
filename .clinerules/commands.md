@@ -189,10 +189,13 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   (`ObjectComponentFactoryAbstract` + `appliesExclusivelyIf`, the `Component` name clash, never holding
   the pojo in the panel), tab labels coming from the layout XML, and when the bootstrap is *not* needed →
   `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md` §9.
-- **Finding code** → use the `search_codebase` tool for a regex/text hunt, the IDE's `search_file` for a
-  file by name (glob, returns project-relative paths — cheaper than `find`, and it will not mistake a
-  Kotlin `.kt` for a Java `.java`), and the JetBrains tools (`search_symbol`, then `analyze_calls` for
-  who-calls-what — the IDE's call hierarchy, not text search).
+- **Finding code** → **for a symbol you can name** (`class ClassCdd`, a method, a field) start with
+  `search_symbol` — it returns *locations* (file and line), not file bodies — then `analyze_calls` for
+  who-calls-what (the IDE's call hierarchy, not text search); that is the cheap path to the line you
+  actually want, and the 2026-12-07 session used both **zero** times while reading whole files to find
+  the same symbols. For a **regex/text hunt** use `search_codebase`; for a **file by name** use the IDE's
+  `search_file` (glob, returns project-relative paths — cheaper than `find`, and it will not mistake a
+  Kotlin `.kt` for a Java `.java`).
   `grep -rn` + `find` still work, but a session that used 31 greps and 11 finds and **zero**
   `search_codebase` calls spent more turns on locating code than it needed to. Keep the pattern
   **selective**: a bare punctuation char, a common word, or any **model-vocabulary noun** fills the ~48 KB
@@ -201,18 +204,21 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   docs and SQL alike, so a bare or case-variant query (`classType` **and** `ClassType`, or
   `dArchetype|CoadArchetype|coadArchetype`) is one branch written three times — the 2026-12-07 session spent
   ~250 KB on six such queries, four hitting the 100-result cap (`classType` bare, 41 KB, **twice**;
-  `dArchetype` variants, 48 KB, truncated). Anchor it (`\bclassType\b`, or two alternatives), and for a
-  **symbol** — `class ModelConsistency`, `class ClassCdd` — go straight to `search_symbol` (locations, not
-  file bodies), then `analyze_calls` for who-calls-what.
-- **Re-reading a file you have already read or edited → read the *region*, not the whole file.** The
-  hot files of a task family are the large ones, and that is where the whole-file default costs most:
-  the 2026-12-02 retro's session spent **11.7 MB on 450 `read_files` calls** (vs 5.0 MB from all 911
-  shell commands together), concentrated on `UmlDiagramLayout.java` (162 reads), `DiagramJsonWriter.java`
-  (90), `ClassDiagram.kt` (77), `d3-integration.mjs` (73). Pass `start_line`/`end_line` — a range read is
-  ~5 KB where a whole-file read of the same file is ~40 KB — and prefer `read_files` over a shell
-  `sed -n 'a,bp' <file>` for it (it numbers the lines and takes several files in one call). **And get the
-  path right the first time**: a wrong path costs a whole call — 15 of that session's 37 `LayoutPort.java`
-  reads went to `…/java/domox/dom/LayoutPort.java` (a doubled `dom/` segment) before the real
+  `dArchetype` variants, 48 KB, truncated). Anchor it (`\bclassType\b`, or two alternatives). And **a
+  query you have already run is a query you have already run** — 11 identical `approvedArgumentTypes`
+  searches in the 2026-12-07 session were the flake above being answered with repetition, not a strategy.
+- **A file you have already read this session is *already in context* — the only reasons to read it
+  again are that you edited it, or a tool result told you it changed.** Everything else is the flake
+  above masquerading as a need: in the 2026-12-07 session `ClassDiagram.kt` was read **170 times** (77
+  whole-file) with **no edit until read ~150**, and `ModelContent.java` (199 lines) 103 times, 84 of them
+  whole — **9.8 MB** on 403 `read_files` calls, and the window compacted mid-session. When you *do*
+  re-read, read the **region** you are working in, not the whole file: the hot files of a task family are
+  the large ones — `UmlDiagramLayout.java` (162 reads), `DiagramJsonWriter.java` (90), `d3-integration.mjs`
+  (73) in the 2026-12-02 session. Pass `start_line`/`end_line` — a range read is ~5 KB where a whole-file
+  read of the same file is ~40 KB — and prefer `read_files` over a shell `sed -n 'a,bp' <file>` for it (it
+  numbers the lines and takes several files in one call). **And get the path right the first time**: a
+  wrong path costs a whole call — 15 of that session's 37 `LayoutPort.java` reads went to
+  `…/java/domox/dom/LayoutPort.java` (a doubled `dom/` segment) before the real
   `…/java/domox/port/LayoutPort.java` was used, so confirm the path from a search hit rather than
   assembling it from memory. **The model-consistency hot set is the worst offender for this task family**:
   `ModelConsistency.java`, `ClassType.java`, `ClassArchetypeClassifier.java` and
@@ -285,12 +291,17 @@ When preparing terminal execution requests:
 Three hard limits of the *tools*, not of the repo — each one cost a session real time, and each one
 fails in a way that reads like something else went wrong:
 
-- **A `run_commands` result that comes back empty — no output *and* no exit code — is a known harness
-  flake.** **Re-run the same command**; do not rewrite it. Two sessions have hit this independently
-  (the 2026-12-02 retro counted 6 near-empty shell results and 13 assistant messages reasoning about
-  them, one rewriting the command three ways — `createRequire`, a different harness, a different
-  invocation — before suspecting the tool), and the cost is turns spent debugging a command that was
-  fine. Only if the *same* command comes back empty twice is the command the thing to suspect.
+- **A tool result that comes back empty — no output *and* no exit code — is a known harness flake, and
+  it is not limited to `run_commands`.** It struck `read_files` and `search_codebase` in the 2026-12-07
+  session (the model narrated *"reads work now"* five times and probed with `echo MARKER_OK` four), and it
+  is what drove that session's 9.8 MB of re-reads. **Retry the same call once; do not rewrite it.** Two
+  sessions had already hit it in `run_commands` (the 2026-12-02 retro counted 6 near-empty shell results
+  and 13 assistant messages reasoning about them, one rewriting the command three ways — `createRequire`, a
+  different harness, a different invocation — before suspecting the tool). **The retry is the whole remedy
+  — and for a *read* it is the whole danger:** a retry re-fetches the file, so after **one** empty result
+  stop and read the *region* you need (or `grep` a line number first) rather than re-reading whole; the
+  body you already have is still valid. Only if the *same* call comes back empty **twice** is the call the
+  thing to suspect.
 - **The editor tool caps `new_text` at ~6 000 characters.** A larger single call is rejected, and
   the failure arrives *after* the whole block was composed, so it looks like the edit was refused.
   Split anything longer into several calls (the plan doc for the UML gap-fix session went in as
