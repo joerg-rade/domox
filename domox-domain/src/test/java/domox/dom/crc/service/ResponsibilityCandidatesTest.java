@@ -1,10 +1,12 @@
 package domox.dom.crc.service;
 
 import domox.dom.crc.model.ClassCdd;
+import domox.dom.crc.model.DomainModel;
 import domox.dom.crc.model.ResponsibilityCdd;
 import domox.dom.crc.model.ResponsibilityParameter;
 import domox.dom.crc.repository.ResponsibilityCddRepository;
 import domox.dom.rules.NlpProperties;
+import domox.dom.rules.RuleMatch;
 import org.apache.causeway.applib.services.factory.FactoryService;
 import org.apache.causeway.applib.services.repository.RepositoryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -186,6 +188,114 @@ class ResponsibilityCandidatesTest {
         // then — nothing null reaches the NOT NULL column, and the rendering is unchanged
         assertThat(storedOutputType(groom)).isNotBlank();
         assertThat(groom.toPlantUmlString()).isEqualTo("groom()");
+    }
+
+    // ============ the listing, the lookups and the delegating overloads ============
+
+    @Test
+    void listAll_ordersByRuleMatchCountDescending() {
+        // given — the operation with more rule matches is the one a reviewer should see first
+        final ResponsibilityCdd quiet = new ResponsibilityCdd("browse", List.of(), "void");
+        final ResponsibilityCdd busy = new ResponsibilityCdd("groom", List.of(), "void");
+        busy.setRuleMatches(List.of(new RuleMatch(), new RuleMatch()));
+        when(repositoryService.allInstances(ResponsibilityCdd.class)).thenReturn(List.of(quiet, busy));
+
+        // when / then
+        assertThat(classUnderTest.listAll()).containsExactly(busy, quiet);
+    }
+
+    @Test
+    void findByCandidateName_delegatesToTheRepository() {
+        // given
+        final ResponsibilityCdd browse = new ResponsibilityCdd("browse", List.of(), "void");
+        when(responsibilityCddRepository.findByCandidateName("browse")).thenReturn(browse);
+
+        // when / then
+        assertThat(classUnderTest.findByCandidateName("browse")).isSameAs(browse);
+    }
+
+    @Test
+    void findByCandidateNameScopedToAModel_usesTheModelScopedLookup() {
+        // given
+        final DomainModel model = new DomainModel();
+        final ResponsibilityCdd browse = new ResponsibilityCdd("browse", List.of(), "void");
+        when(responsibilityCddRepository.findByCandidateNameAndDomainModel("browse", model))
+                .thenReturn(browse);
+
+        // when / then
+        assertThat(classUnderTest.findByCandidateName("browse", model)).isSameAs(browse);
+    }
+
+    /** Without a model there is nothing to scope to, so the plain lookup is used. */
+    @Test
+    void findByCandidateNameScopedToAModel_fallsBackToThePlainLookup() {
+        // given
+        final ResponsibilityCdd browse = new ResponsibilityCdd("browse", List.of(), "void");
+        when(responsibilityCddRepository.findByCandidateName("browse")).thenReturn(browse);
+
+        // when / then
+        assertThat(classUnderTest.findByCandidateName("browse", null)).isSameAs(browse);
+    }
+
+    /** Every shorter {@code create} form is the full one with the evidence it does not have omitted. */
+    @Test
+    void theShorterCreateFormsDelegateToTheFullOne() {
+        // given
+        when(factoryService.detachedEntity(ResponsibilityCdd.class))
+                .thenAnswer(invocation -> new ResponsibilityCdd());
+        final DomainModel model = new DomainModel();
+
+        // when
+        final ResponsibilityCdd unattached = classUnderTest.create("browse");
+        final ResponsibilityCdd owned = classUnderTest.create("groom", model);
+
+        // then — the model-scoped form joins the model's own operation list
+        assertThat(unattached.getCandidateName()).isEqualTo("browse");
+        assertThat(owned.domainModel).isSameAs(model);
+        assertThat(model.responsibilityList).containsExactly(owned);
+    }
+
+    /** A re-run must return the existing operation, never a second one of the same name. */
+    @Test
+    void findOrCreate_returnsTheExistingOperationRatherThanCreatingAnother() {
+        // given — "browse" is already in the model
+        final ResponsibilityCdd existing = new ResponsibilityCdd("browse", List.of(), "void");
+        when(responsibilityCddRepository.findByCandidateName("browse")).thenReturn(existing);
+
+        // when / then
+        assertThat(classUnderTest.findOrCreate("browse", null, null, null)).isSameAs(existing);
+        verify(factoryService, never()).detachedEntity(any());
+    }
+
+    @Test
+    void theShorterFindOrCreateFormsDelegateToTheFullOne() {
+        // given
+        when(factoryService.detachedEntity(ResponsibilityCdd.class))
+                .thenAnswer(invocation -> new ResponsibilityCdd());
+        final DomainModel model = new DomainModel();
+
+        // when
+        final ResponsibilityCdd unattached = classUnderTest.findOrCreate("browse");
+        final ResponsibilityCdd owned = classUnderTest.findOrCreate("groom", model);
+        final ResponsibilityCdd ownedWithoutOwner = classUnderTest.findOrCreate("feed", null, model);
+
+        // then
+        assertThat(unattached.getCandidateName()).isEqualTo("browse");
+        assertThat(model.responsibilityList).containsExactly(owned, ownedWithoutOwner);
+    }
+
+    /**
+     * An unbound catalogue (which is what a unit test without configuration has) means "no match" —
+     * not a {@link NullPointerException} out of the verb lookup.
+     */
+    @Test
+    void anUnboundCatalogueIsTreatedAsNoMatch() {
+        // given
+        when(nlpProperties.getReceiveVerbs()).thenReturn(null);
+        when(nlpProperties.getSystemOutputVerbs()).thenReturn(null);
+
+        // when / then
+        assertThat(classUnderTest.outputTypeFor("browse", null)).isNull();
     }
 
     /** Reads the write-only {@code outputType} field — there is no {@code getOutputType()}. */

@@ -1,12 +1,24 @@
 package domox.dom.crc.model;
+import domox.dom.crc.diagram.CandidateD3Graph;
+import domox.dom.crc.service.CandidateReviewWorkflow;
+import domox.dom.requirements.ContextEvidence;
+import domox.dom.requirements.ContextSentence;
+import domox.dom.requirements.OntologyDiagrams;
 import domox.dom.rules.RuleMatch;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Verifies that the {@code ruleMatches} list on every candidate type
@@ -14,7 +26,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * same candidate + rule signature used when {@code RuleMatches} persists
  * matches, so the UI never shows two equivalent matches for one candidate.
  */
+@ExtendWith(MockitoExtension.class)
 class CandidateTest {
+
+    // The four services Causeway injects into a candidate.  There is no container here, so each
+    // test that exercises a delegating member installs the one it needs (see injectField).
+    @Mock private CandidateReviewWorkflow candidateReviewWorkflow;
+    @Mock private CandidateD3Graph candidateD3GraphService;
+    @Mock private OntologyDiagrams ontologyDiagrams;
+    @Mock private ContextEvidence contextEvidence;
 
     // --- ClassCdd (inherits addMatchingRule / deduplicateRuleMatches) ---
 
@@ -291,6 +311,195 @@ class CandidateTest {
         review.setUser("agent");
         review.setCreatedAt(Timestamp.from(Instant.now()));
         return review;
+    }
+
+    /** A bare {@link ClassCdd} — the concrete type every inherited candidate member is read from. */
+    private static ClassCdd candidate() {
+        return new ClassCdd("Customer", new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+    }
+
+    /** Assigns a field Causeway would inject (there is no container in a unit test). */
+    private static void injectField(final Object target, final String field, final Object value) {
+        ReflectionTestUtils.setField(target, field, value);
+    }
+
+    // -- title, hop depth and the injected diagrams --------------------------
+
+    @Test
+    void title_isTheClassAndTheCandidateName() {
+        assertThat(candidate().title()).isEqualTo("ClassCdd: Customer");
+    }
+
+    /**
+     * The hop depth is <em>clamped</em> rather than validated: a {@code null} or an out-of-range
+     * value can arrive from a URL or from a detached instance, and the diagram must still reach out
+     * at least one hop.  A value equal to the current one is not a change.
+     */
+    @Test
+    void setHopDepth_clampsTheValueAndIgnoresAnUnchangedOne() {
+        final ClassCdd candidate = candidate();
+
+        assertThat(candidate.getHopDepth()).isEqualTo(1); // the property's default
+
+        candidate.setHopDepth(3);
+        assertThat(candidate.getHopDepth()).isEqualTo(3);
+
+        candidate.setHopDepth(3); // unchanged — kept as it is
+        assertThat(candidate.getHopDepth()).isEqualTo(3);
+
+        candidate.setHopDepth(null);
+        assertThat(candidate.getHopDepth()).isEqualTo(1);
+
+        candidate.setHopDepth(0);
+        assertThat(candidate.getHopDepth()).isEqualTo(1);
+
+        candidate.setHopDepth(-5);
+        assertThat(candidate.getHopDepth()).isEqualTo(1);
+    }
+
+    @Test
+    void choicesHopDepth_offersOneToSeven() {
+        assertThat(candidate().choicesHopDepth()).containsExactly(1, 2, 3, 4, 5, 6, 7);
+    }
+
+    @Test
+    void d3Graph_isNullUntilTheServiceIsInjected() {
+        assertThat(candidate().getD3Graph()).isNull();
+    }
+
+    @Test
+    void d3Graph_isTheRenderedNeighbourhoodWhenTheServiceIsInjected() {
+        final ClassCdd candidate = candidate();
+        when(candidateD3GraphService.renderGraph(candidate)).thenReturn("{\"nodes\":[],\"links\":[]}");
+        injectField(candidate, "candidateD3GraphService", candidateD3GraphService);
+
+        assertThat(candidate.getD3Graph()).isEqualTo("{\"nodes\":[],\"links\":[]}");
+    }
+
+    @Test
+    void ontologyGraph_isNullUntilTheServiceIsInjected() {
+        assertThat(candidate().getOntologyGraph()).isNull();
+    }
+
+    @Test
+    void ontologyGraph_isTheRenderedGraphWhenTheServiceIsInjected() {
+        final ClassCdd candidate = candidate();
+        when(ontologyDiagrams.ontologyAsD3Graph("Customer")).thenReturn("{\"nodes\":[]}");
+        injectField(candidate, "ontologyDiagrams", ontologyDiagrams);
+
+        assertThat(candidate.getOntologyGraph()).isEqualTo("{\"nodes\":[]}");
+    }
+
+    // -- evidence rows, object type, counts and the rule names ---------------
+
+    @Test
+    void contextSentences_areEmptyUntilTheEvidenceServiceIsInjected() {
+        assertThat(candidate().getContextSentences()).isEmpty();
+    }
+
+    @Test
+    void contextSentences_areTheEvidenceRowsWhenTheServiceIsInjected() {
+        final ClassCdd candidate = candidate();
+        final ContextSentence row = mock(ContextSentence.class);
+        when(contextEvidence.sentencesFor(candidate)).thenReturn(List.of(row));
+        injectField(candidate, "contextEvidence", contextEvidence);
+
+        assertThat(candidate.getContextSentences()).containsExactly(row);
+    }
+
+    /**
+     * The {@code @Named} scan walks up the hierarchy, so a subclass — including an anonymous one,
+     * which carries no annotation of its own — answers with the object type of the nearest annotated
+     * class.  That is what keeps the annotation, and not the class name, the source of truth for the
+     * {@code /wicket/object/<objectType>:<id>} click-through link.
+     */
+    @Test
+    void getObjectType_findsTheNamedAnnotationOnASuperclass() {
+        final ClassCdd anonymous = new ClassCdd("Customer", new ArrayList<>(), new ArrayList<>(), new ArrayList<>()) {
+        };
+
+        assertThat(anonymous.getObjectType()).isEqualTo("domox.ClassCdd");
+    }
+
+    @Test
+    void reviewCount_andApprovalCount_readTheReviewList() {
+        final ClassCdd candidate = candidate();
+
+        assertThat(candidate.getReviewCount()).isZero();
+        assertThat(candidate.getApprovalCount()).isZero();
+
+        candidate.getReviews().add(review(candidate, ReviewStatus.APPROVED));
+        candidate.getReviews().add(review(candidate, ReviewStatus.REJECTED));
+        candidate.getReviews().add(review(candidate, null));
+
+        assertThat(candidate.getReviewCount()).isEqualTo(3);
+        assertThat(candidate.getApprovalCount()).isEqualTo(1);
+    }
+
+    /**
+     * {@code ruleNames} is what a reviewer reads in a list cell, so it is the <em>set</em> of rules
+     * that matched: distinct, sorted, and free of the {@code null} rule class a half-built
+     * {@link RuleMatch} can carry.
+     */
+    @Test
+    void ruleNames_listsTheDistinctRuleClassNamesSortedAndDropsNulls() {
+        final ClassCdd candidate = candidate();
+        candidate.getRuleMatches().add(match("ClassCdd", "Customer", "TDR15", null, null, null));
+        candidate.getRuleMatches().add(match("ClassCdd", "Customer", "TDR10", null, null, null));
+        candidate.getRuleMatches().add(match("ClassCdd", "Customer", "TDR10", "Order", null, null));
+        candidate.getRuleMatches().add(match("ClassCdd", "Customer", null, null, null, null));
+
+        assertThat(candidate.getRuleNames()).isEqualTo("TDR10, TDR15");
+    }
+
+    @Test
+    void ruleNames_isEmptyWhenNoRuleMatched() {
+        assertThat(candidate().getRuleNames()).isEmpty();
+    }
+
+    // -- the review lifecycle on the entity ---------------------------------
+
+    @Test
+    void removeReview_detachesTheReviewAndToleratesAMissingOrNullOne() {
+        final ClassCdd candidate = candidate();
+        final Review kept = review(candidate, ReviewStatus.APPROVED);
+        final Review removed = review(candidate, ReviewStatus.REJECTED);
+        candidate.getReviews().add(kept);
+        candidate.getReviews().add(removed);
+
+        candidate.removeReview(removed);
+
+        assertThat(candidate.getReviews()).containsExactly(kept);
+        assertThat(removed.getCandidate()).isNull();
+
+        candidate.removeReview(removed); // already gone — a no-op, not an error
+        candidate.removeReview(null);
+
+        assertThat(candidate.getReviews()).containsExactly(kept);
+    }
+
+    /**
+     * The entity's review members are pure delegations to {@link CandidateReviewWorkflow}: the entity
+     * must not decide which review is created, how the next unprocessed candidate is found, or how a
+     * pending review is told apart from a decided one.  It offers the rationale choices and hands the
+     * decision over.
+     */
+    @Test
+    void theReviewWorkflowMembersDelegateToTheInjectedService() {
+        final ClassCdd candidate = candidate();
+        injectField(candidate, "candidateReviewWorkflow", candidateReviewWorkflow);
+        final Review created = review(candidate, null);
+        final Review pending = review(candidate, null);
+        when(candidateReviewWorkflow.createReview(candidate)).thenReturn(created);
+        when(candidateReviewWorkflow.pendingOrNew(candidate)).thenReturn(pending);
+        when(candidateReviewWorkflow.approveAndNext(candidate)).thenReturn(candidate);
+        when(candidateReviewWorkflow.rejectAndNext(candidate, ReviewRationale.NOT_RELEVANT)).thenReturn(null);
+
+        assertThat(candidate.createReview()).isSameAs(created);
+        assertThat(candidate.findOrCreatePendingReview()).isSameAs(pending);
+        assertThat(candidate.approveAndGoToNext()).isSameAs(candidate);
+        assertThat(candidate.rejectAndGoToNext(ReviewRationale.NOT_RELEVANT)).isNull();
+        assertThat(candidate.choices0RejectAndGoToNext()).containsExactly(ReviewRationale.values());
     }
 
     // -- helper

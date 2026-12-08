@@ -353,6 +353,168 @@ class OntologyDiagramsTest {
         assertThat(json).contains("\"ontology\":\"gist\"");
     }
 
+    // ============ the UML diagrams the export stores ============
+
+    /**
+     * The OntoUML vocabulary, spelled out rather than shared: {@code UmlLayoutFixture} is
+     * package-private to {@code domox.dom.rdf}, and this test is about the action surface rather than
+     * about the geometry.
+     */
+    private static final String OU = "https://w3id.org/ontouml#";
+    private static final String M = "http://example.org/model#";
+
+    /** An export with one diagram ("Demo") holding one class view for {@code A}. */
+    private static RdfGraphTO umlExport() {
+        return new RdfGraphTO(List.of(
+                RdfTripleTO.resource(M + "d1", RDF_TYPE, OU + "Diagram"),
+                RdfTripleTO.literal(M + "d1", OU + "name", "Demo"),
+                RdfTripleTO.resource(M + "d1", OU + "containsView", M + "cvA"),
+                RdfTripleTO.resource(M + "A", RDF_TYPE, OU + "Class"),
+                RdfTripleTO.literal(M + "A", OU + "name", "A"),
+                RdfTripleTO.resource(M + "cvA", RDF_TYPE, OU + "ClassView"),
+                RdfTripleTO.resource(M + "cvA", OU + "isViewOf", M + "A"),
+                RdfTripleTO.resource(M + "cvA", OU + "shape", M + "rA"),
+                RdfTripleTO.resource(M + "rA", OU + "topLeftPosition", M + "rA_tl"),
+                RdfTripleTO.literal(M + "rA_tl", OU + "xCoordinate", "100"),
+                RdfTripleTO.literal(M + "rA_tl", OU + "yCoordinate", "50"),
+                RdfTripleTO.literal(M + "rA", OU + "width", "200"),
+                RdfTripleTO.literal(M + "rA", OU + "height", "60")
+        ), Map.of());
+    }
+
+    /** The action is a thin delegate: the reconstruction itself is {@link OntologyDiagrams#umlDiagram}. */
+    @Test
+    void openUmlDiagram_reconstructsTheDiagramTheExportStores() {
+        // given — a blank name takes the richest diagram, as UmlLayoutDiagrams#renderLayout defines it
+        when(rdfPort.construct(eq(RdfProperties.DEFAULT_ONTOLOGY_RESOURCE), anyString())).thenReturn(umlExport());
+
+        // when
+        final UmlDiagram viewModel = classUnderTest.openUmlDiagram(null);
+
+        // then
+        assertThat(viewModel.getDiagram()).contains("\"layout\":\"uml\"").contains("\"title\":\"Demo\"");
+        assertThat(viewModel.getMessage()).as("a diagram that could be reconstructed reports no failure").isNull();
+    }
+
+    @Test
+    void choices0OpenUmlDiagram_listsTheDiagramNamesTheExportShips() {
+        // given
+        when(rdfPort.construct(eq(RdfProperties.DEFAULT_ONTOLOGY_RESOURCE), anyString())).thenReturn(umlExport());
+
+        // when / then
+        assertThat(classUnderTest.choices0OpenUmlDiagram()).containsExactly("Demo");
+    }
+
+    /** A source that cannot be read offers no choices rather than failing the parameter dropdown. */
+    @Test
+    void choices0OpenUmlDiagram_offersNothingWhenTheGraphCannotBeRead() {
+        // given
+        when(rdfPort.construct(anyString(), anyString())).thenThrow(new RuntimeException("no export"));
+
+        // when / then
+        assertThat(classUnderTest.choices0OpenUmlDiagram()).isEmpty();
+    }
+
+    /**
+     * A source that cannot be read is reported on the view model rather than thrown at the viewer.
+     * The deepest message here is blank, so the report falls back to the exception's class name — a
+     * failure must never be explained by an empty string.
+     */
+    @Test
+    void umlDiagram_reportsAnUnreadableLocalGraphOnTheViewModel() {
+        // given
+        when(rdfPort.construct(anyString(), anyString()))
+                .thenThrow(new RuntimeException(new IllegalStateException("   ")));
+
+        // when
+        final UmlDiagram viewModel = classUnderTest.umlDiagram("Demo");
+
+        // then
+        assertThat(viewModel.getMessage()).isEqualTo(
+                "Could not read " + RdfProperties.DEFAULT_ONTOLOGY_RESOURCE + ": IllegalStateException");
+        assertThat(viewModel.getDiagram()).contains("\"nodes\":[]");
+        assertThat(viewModel.title()).contains("source unavailable");
+    }
+
+    /**
+     * In remote mode the whole graph is fetched from the endpoint — the local fixture is never
+     * touched, and an endpoint that ships no views offers no diagram names rather than failing.
+     */
+    @Test
+    void choices0OpenUmlDiagram_readsTheRemoteGraphWhenAnEndpointIsConfigured() {
+        // given
+        final RdfProperties remote = new RdfProperties();
+        remote.setEndpointUrl("https://example.org/sparql");
+        final OntologyDiagrams diagrams = ontologyDiagramsWith(remote);
+        when(rdfPort.selectRemote(anyString(), anyString(), any(RdfRemoteOptions.class))).thenReturn(List.of());
+
+        // when / then
+        assertThat(diagrams.choices0OpenUmlDiagram()).isEmpty();
+        verify(rdfPort, never()).construct(anyString(), anyString());
+    }
+
+    /** In remote mode the report names the endpoint — and the whole graph is fetched remotely. */
+    @Test
+    void umlDiagram_reportsAnUnreadableRemoteGraphOnTheViewModel() {
+        // given
+        final RdfProperties remote = new RdfProperties();
+        remote.setEndpointUrl("https://example.org/sparql");
+        final OntologyDiagrams diagrams = ontologyDiagramsWith(remote);
+        when(rdfPort.selectRemote(anyString(), anyString(), any(RdfRemoteOptions.class)))
+                .thenThrow(new RuntimeException("tube down"));
+
+        // when
+        final UmlDiagram viewModel = diagrams.umlDiagram(null);
+
+        // then
+        assertThat(viewModel.getMessage()).isEqualTo("Could not read https://example.org/sparql: tube down");
+    }
+
+    /**
+     * A blank-node focus ({@code _:b0}) is an anonymous resource — it has no IRI to open and no name
+     * to show, so it is not a search result.  A real focus alongside it still renders.
+     */
+    @Test
+    void blankNodeFocusIrisAreIgnored() {
+        // given — the focus query answers with an anonymous resource and a named one
+        when(rdfPort.select(anyString(), anyString())).thenReturn(List.of(
+                Map.of("focus", "_:b0"),
+                Map.of("focus", PS + "Buddy")));
+        when(rdfPort.construct(anyString(), anyString())).thenReturn(new RdfGraphTO(List.of(
+                RdfTripleTO.resource(PS + "Buddy", RDF_TYPE, PS + "Dog")), Map.of("ps", PS)));
+
+        // when
+        final String json = classUnderTest.ontologyAsD3Graph("buddy");
+
+        // then
+        assertThat(json).contains(PS + "Buddy").doesNotContain("_:b0");
+    }
+
+    /**
+     * A remote row missing one of {@code s}/{@code p}/{@code o} carries no triple, so it must be
+     * skipped — otherwise the missing value becomes a node with a {@code null} id.
+     */
+    @Test
+    void remoteRowsMissingASubjectOrObjectContributeNoNode() {
+        // given — the triple query answers with one incomplete row and one complete one
+        final RdfProperties remote = new RdfProperties();
+        remote.setEndpointUrl("https://example.org/sparql");
+        final OntologyDiagrams diagrams = ontologyDiagramsWith(remote);
+        when(rdfPort.selectRemote(eq("https://example.org/sparql"), contains("SELECT DISTINCT ?focus"),
+                any(RdfRemoteOptions.class))).thenReturn(List.of(Map.of("focus", PS + "Buddy")));
+        when(rdfPort.selectRemote(eq("https://example.org/sparql"), contains("isLiteral(?o) AS ?lit"),
+                any(RdfRemoteOptions.class))).thenReturn(List.of(
+                Map.of("s", PS + "Buddy", "p", RDF_TYPE), // no object
+                Map.of("s", PS + "Buddy", "p", RDFS_LABEL, "o", "Buddy", "lit", "true")));
+
+        // when
+        final String json = diagrams.ontologyAsD3Graph("Buddy");
+
+        // then
+        assertThat(json).contains("\"name\":\"Buddy\"");
+        assertThat(json).as("an incomplete row must not become a node with a null id").doesNotContain("\"id\":null");
+    }
+
     /** With no {@code default-graphs} the query stays unscoped — correct for a single-default-graph endpoint. */
     @Test
     void remoteQueriesAreUnscopedWhenNoDefaultGraphsAreConfigured() {

@@ -107,13 +107,4 @@ public class NounTypeLexicon {
         }
     }
 
-    private void loadCategory(Set<String> lemmas, NounType type) {
-        if (lemmas != null) {
-            for (String lemma : lemmas) {
-                if (lemma != null) {
-                    lexicon.put(lemma.toLowerCase(Locale.ROOT), type);
-                }
-            }
-        }
-    }
 }

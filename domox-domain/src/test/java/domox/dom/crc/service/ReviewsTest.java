@@ -22,6 +22,7 @@ import java.sql.Timestamp;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -282,6 +283,129 @@ class ReviewsTest {
 
         // then: higher rule-match count across types must win
         assertThat(result).as("unrestricted lookup must consider every type").isEqualTo(highPriorityProperty);
+    }
+
+    // --- listings, lookups and the duplicate signal ---
+
+    @Test
+    void listAll_returnsEveryReview() {
+        // given
+        final Review one = new Review();
+        final Review two = new Review();
+        when(mockRepositoryService.allInstances(Review.class)).thenReturn(List.of(one, two));
+
+        // when / then
+        assertThat(classUnderTest.listAll()).containsExactly(one, two);
+    }
+
+    @Test
+    void findByCandidate_queriesTheCandidatesOwnReviewsById() {
+        // given
+        final ClassCdd candidate = new ClassCdd("Customer", List.of(), List.of(), List.of());
+        setId(candidate, 7L);
+        final Review review = new Review();
+        when(mockReviewRepository.findByCandidateId(7L)).thenReturn(List.of(review));
+
+        // when / then
+        assertThat(classUnderTest.findByCandidate(candidate)).containsExactly(review);
+    }
+
+    @Test
+    void choices0FindByCandidate_offersEveryCandidateType() {
+        // given
+        final Candidate candidate = new ClassCdd("Customer", List.of(), List.of(), List.of());
+        when(mockRepositoryService.allInstances(Candidate.class)).thenReturn(List.of(candidate));
+
+        // when / then
+        assertThat(classUnderTest.choices0FindByCandidate()).containsExactly(candidate);
+    }
+
+    /**
+     * {@code findByUniqueId} walks every candidate subclass (there is no base table), so it must
+     * tolerate the {@code null} id a not-yet-persisted row carries and must not match it by accident.
+     */
+    @Test
+    void findByUniqueId_returnsTheOnlyCandidateWithThatId() {
+        // given — one unsaved row (no id) and one saved row
+        final ClassCdd unsaved = new ClassCdd("Basket", List.of(), List.of(), List.of());
+        final ClassCdd saved = new ClassCdd("Order", List.of(), List.of(), List.of());
+        setId(saved, 42L);
+        candidatesLive(List.of(unsaved, saved));
+
+        // when / then
+        assertThat(classUnderTest.findByUniqueId(42L)).isSameAs(saved);
+        assertThat(classUnderTest.findByUniqueId(43L)).as("no candidate carries that id").isNull();
+    }
+
+    /**
+     * The duplicate signal the automated reviewer reads: <em>other</em> candidates whose name matches
+     * (case-insensitively) and which are already approved.  A same-named candidate that is not yet
+     * approved is not a duplicate, and the candidate itself is never its own duplicate.
+     */
+    @Test
+    void findApprovedWithSameName_returnsOtherApprovedCandidatesWithTheSameName() {
+        // given
+        final ClassCdd candidate = new ClassCdd("Customer", List.of(), List.of(), List.of());
+        setId(candidate, 1L);
+        final ClassCdd approvedTwin = new ClassCdd("customer", List.of(), List.of(), List.of());
+        setId(approvedTwin, 2L);
+        approvedTwin.getReviews().add(approval());
+        final ClassCdd unapprovedTwin = new ClassCdd("Customer", List.of(), List.of(), List.of());
+        setId(unapprovedTwin, 3L);
+        final ClassCdd unnamed = new ClassCdd(); // no name at all — no match, and no NPE either
+        setId(unnamed, 4L);
+        candidatesLive(List.of(candidate, approvedTwin, unapprovedTwin, unnamed));
+
+        // when
+        final List<Candidate> duplicates = classUnderTest.findApprovedWithSameName(candidate);
+
+        // then
+        assertThat(duplicates).containsExactly(approvedTwin);
+    }
+
+    /** A null candidate, one with no name and one whose name is blank have no duplicates to find. */
+    @Test
+    void findApprovedWithSameName_isEmptyForANullUnnamedOrBlankCandidate() {
+        // given
+        final ClassCdd unnamed = new ClassCdd();
+        final ClassCdd blank = new ClassCdd();
+        blank.setCandidateName("   ");
+
+        // when / then
+        assertThat(classUnderTest.findApprovedWithSameName(null)).isEmpty();
+        assertThat(classUnderTest.findApprovedWithSameName(unnamed)).isEmpty();
+        assertThat(classUnderTest.findApprovedWithSameName(blank)).isEmpty();
+        // ...and none of the three reached the database
+        verifyNoInteractions(mockRepositoryService);
+    }
+
+    /**
+     * The reason write is skipped for a {@code null} candidate (the MCP boundary rejects one before
+     * this point), so the failure comes from the review lookup — and nothing is written.
+     */
+    @Test
+    void approveAsAgent_skipsTheReasonWriteForANullCandidate() {
+        assertThatThrownBy(() -> classUnderTest.approveAsAgent(null, "reason"))
+                .isInstanceOf(NullPointerException.class);
+
+        verifyNoInteractions(mockRepositoryService);
+    }
+
+    /** A review that approved its candidate. */
+    private static Review approval() {
+        final Review review = new Review();
+        review.setStatus(ReviewStatus.APPROVED);
+        return review;
+    }
+
+    /**
+     * Stubs the subclass walk: the given candidates live in the {@code ClassCdd} bucket, every other
+     * subclass is empty.  Stubbing {@code any()} first matters — the LAST matching stub wins, so the
+     * specific one must come second.
+     */
+    private void candidatesLive(final List<ClassCdd> candidates) {
+        when(mockRepositoryService.allInstances(any())).thenReturn(List.of());
+        when(mockRepositoryService.allInstances(ClassCdd.class)).thenReturn(candidates);
     }
 
     /** Assigns the private JPA {@code id} field (normally set by the sequence generator). */

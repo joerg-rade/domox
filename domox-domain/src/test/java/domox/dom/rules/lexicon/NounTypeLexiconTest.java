@@ -1,5 +1,6 @@
 package domox.dom.rules.lexicon;
 
+import domox.dom.nlp.vocab.BasicAttributeVocabulary;
 import domox.dom.rules.NlpProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,21 @@ class NounTypeLexiconTest {
 
         assertThat(lexicon.add(null, NounType.DOMAIN_ENTITY)).isFalse();
         assertThat(lexicon.add("zzsomething", null)).isFalse();
+    }
+
+    /**
+     * A generic attribute is additionally registered into the <em>static</em>
+     * {@link BasicAttributeVocabulary} — the flat vocabulary the TDR rules ask at runtime — while
+     * the structured categories only live in the lexicon.
+     */
+    @Test
+    void addRegistersAGenericAttributeInTheFlatBasicAttributeVocabulary() {
+        final NounTypeLexicon lexicon = initialised();
+
+        assertThat(lexicon.add("zzhue", NounType.GENERIC_ATTRIBUTE)).isTrue();
+
+        assertThat(BasicAttributeVocabulary.contains("zzhue")).isTrue();
+        assertThat(lexicon.classify("zzhue")).isEqualTo(NounType.GENERIC_ATTRIBUTE);
     }
 
     @Test

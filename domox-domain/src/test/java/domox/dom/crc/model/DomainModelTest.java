@@ -1,6 +1,7 @@
 package domox.dom.crc.model;
 
 import domox.dom.AbstractEntity;
+import domox.dom.crc.diagram.DomainModelDiagramsD3;
 import domox.dom.requirements.Corpora;
 import org.junit.jupiter.api.Test;
 
@@ -121,7 +122,84 @@ class DomainModelTest {
                 "Pet Shop Use Cases (classes: 2, attributes: 0, responsibilities: 0, collaborators: 0)");
     }
 
+    // --- the D3 dependency diagram (the @D3Graph property) -------------------
+
+    /**
+     * Without an injected service the property must still answer a valid, empty payload rather than
+     * {@code null}: the D3 panel renders whatever the property returns, and a {@code null} body
+     * leaves a blank panel with nothing to explain it.  This is also the shape produced by a model
+     * whose service was never wired — a plain unit test, or a detached instance.
+     */
+    @Test
+    void diagramIsAnEmptyGraphWhenTheServiceWasNotInjected() {
+        assertThat(new DomainModel().getDiagram()).isEqualTo("{\"nodes\":[],\"links\":[]}");
+    }
+
+    @Test
+    void diagramIsTheRenderedGraphWhenTheServiceIsInjected() {
+        final DomainModel model = new DomainModel();
+        injectDiagramService(model, rendering("{\"nodes\":[{\"id\":\"Store\"}],\"links\":[]}"));
+
+        assertThat(model.getDiagram()).isEqualTo("{\"nodes\":[{\"id\":\"Store\"}],\"links\":[]}");
+    }
+
+    /**
+     * A renderer that returns {@code null} (rather than an empty payload of its own) must not leak a
+     * {@code null} through to the D3 panel.
+     */
+    @Test
+    void diagramFallsBackToTheEmptyGraphWhenTheRendererReturnsNull() {
+        final DomainModel model = new DomainModel();
+        injectDiagramService(model, rendering(null));
+
+        assertThat(model.getDiagram()).isEqualTo("{\"nodes\":[],\"links\":[]}");
+    }
+
+    /**
+     * {@code getDiagram()} logs the model's id and the size of its four collections, so it is
+     * reached here with an assigned id and with every collection {@code null} — a half-built model,
+     * whose counts must log as {@code -1} instead of throwing.
+     */
+    @Test
+    void diagramToleratesAnAssignedIdAndNullCollections() {
+        final DomainModel model = new DomainModel();
+        model.classList = null;
+        model.attributeList = null;
+        model.responsibilityList = null;
+        model.collaboratorList = null;
+        injectDiagramService(model, rendering("{}"));
+        setId(model, 14667L);
+
+        assertThat(model.getDiagram()).isEqualTo("{}");
+    }
+
+    /** {@code compareTo} is the {@link Comparable} shape the entity declares; it never orders. */
+    @Test
+    void compareToReportsZero() {
+        final DomainModel model = new DomainModel();
+
+        assertThat(model.compareTo(new ClassCdd("Store", List.of(), List.of(), List.of()))).isZero();
+    }
+
     // --- helpers ------------------------------------------------------------
+
+    /** A diagram service whose {@code renderDiagram} answers the given payload. */
+    private static DomainModelDiagramsD3 rendering(final String payload) {
+        final DomainModelDiagramsD3 diagrams = mock(DomainModelDiagramsD3.class);
+        when(diagrams.renderDiagram(any(DomainModel.class))).thenReturn(payload);
+        return diagrams;
+    }
+
+    /** Assigns the private injected {@code domainModelDiagramsServiceD3} field. */
+    private static void injectDiagramService(final DomainModel model, final DomainModelDiagramsD3 diagrams) {
+        try {
+            final Field field = DomainModel.class.getDeclaredField("domainModelDiagramsServiceD3");
+            field.setAccessible(true);
+            field.set(model, diagrams);
+        } catch (final Exception e) {
+            throw new RuntimeException("failed to inject DomainModelDiagramsD3 into " + model, e);
+        }
+    }
 
     private static Corpora corporaOwning(final String title) {
         final Corpora corpora = mock(Corpora.class);
