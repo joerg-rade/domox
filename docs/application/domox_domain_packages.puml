@@ -1,0 +1,298 @@
+@startuml domox_domain_packages
+' PlantUML guesses the diagram type from the first keyword it meets.  The edges
+' below name their two ends by fully-qualified dotted name — a form only the
+' class engine parses (a component diagram rejects it) — so `allowmixing` pins
+' that reading and lets the package blocks and the module boxes share it.
+allowmixing
+'
+' =============================================================================
+'  DoMoX — domox-domain : package & module dependencies
+'
+'  Derived from the REAL import graph of domox-domain/src/main (Java + Kotlin,
+'  resolved at package level) and the Maven reactor module graph:
+'
+'     ..>   a source package imports a class from the target package
+'     -->   a Maven module dependency (compile scope)
+'
+'  Every package is a nested `package` block, so the tree on the page IS the
+'  source tree — domox-domain > domox > dom > crc > model.  A block has no class
+'  body: its LABEL names the package and then lists, one per line, the real
+'  classes that package holds — so a box reads as the package it is and shows
+'  what is in it, instead of sprouting a second box per class.  The `as` handle
+'  on each block is not a label; it is the address the edges are drawn to, and
+'  it is never rendered.  A pair that imports both ways is a real cycle in the
+'  code (crc.model <-> crc.diagram, crc.model <-> requirements); such cycles
+'  are drawn honestly, not hidden.  Every edge below was read from the sources.
+' =============================================================================
+
+title DoMoX · domox-domain — package & module dependencies
+
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam linetype ortho
+skinparam nodesep 14
+skinparam ranksep 26
+skinparam defaultFontSize 11
+skinparam ArrowColor #555555
+skinparam ArrowFontSize 9
+skinparam packageBorderColor #888888
+skinparam packageBackgroundColor #FFFFFF
+
+' -----------------------------------------------------------------------------
+'  Module context — the Maven reactor.  domox-domain depends on NO sibling module;
+'  domox-adapter and domox-webapp both depend on domox-domain (hexagonal: inward).
+' -----------------------------------------------------------------------------
+package "domox-webapp" #DDE7F5
+package "domox-adapter" #DDE7F5
+package "external-libs" #F2F2F2
+
+' -----------------------------------------------------------------------------
+'  domox-domain — the module this diagram is about.  Each block is one package of
+'  the source tree, nested as the source nests it; its label names the package and
+'  then lists the classes that live in it, so walking a box's nesting path reads
+'  its fully qualified name.
+' -----------------------------------------------------------------------------
+package "domox-domain" #FCFCFC {
+
+    ' — shared kernel: root, base entity, util —
+    package "domox\nDomainModule\nUcResources" as domox #EFEFEF {
+    }
+    package "domox.dom\nAbstractEntity" as domox.dom #EFEFEF {
+    }
+    package "domox.util\nFileUtil\nTextFilter" as domox.util #EFEFEF {
+    }
+
+    ' — boundary: the ports and their domain-safe DTOs —
+    package "domox.port\nNlpPort\nDiagramPort\nLayoutPort\nRdfPort\nRdfGraphTO" as domox.port #E1D5E7 {
+    }
+
+    ' — NLP analysis —
+    package "domox.dom.nlp\nSentence\nTypedDependency" as domox.dom.nlp #DAE8FC {
+    }
+    package "domox.dom.nlp.vocab\nNounTypeVocabulary\nActionVocabulary" as domox.dom.nlp.vocab #DAE8FC {
+    }
+
+    ' — rule engine: catalog / lexicon / TDR —
+    package "domox.dom.rules\nRuleMatch\nCandidateFactory\nCandidateResolver" as domox.dom.rules #D5E8D4 {
+    }
+    package "domox.dom.rules.catalog\nActionCatalog\nBasicAttributeCatalog" as domox.dom.rules.catalog #D5E8D4 {
+    }
+    package "domox.dom.rules.lexicon\nNounTypeLexicon\nNounType" as domox.dom.rules.lexicon #D5E8D4 {
+    }
+    ' TDR1 … TDR45 — one class per typed-dependency rule; one shown here
+    package "domox.dom.rules.tdr\nTypedDependencyRule\nTDR1" as domox.dom.rules.tdr #C9E3C3 {
+    }
+
+    ' — corpus ingestion —
+    package "domox.dom.requirements\nCorpus\nDocument\nCorpusIngestion\nUseCases" as domox.dom.requirements #FFE6CC {
+    }
+
+    ' — the CRC domain model —
+    ' crc holds no class of its own; the block exists only to colour the group
+    package "domox.dom.crc" as domox.dom.crc #FFF2CC {
+    }
+    package "domox.dom.crc.model\nCandidate\nClassCdd\nDomainModel\nModelConsistency" as domox.dom.crc.model #FFF2CC {
+    }
+    package "domox.dom.crc.repository\nDomainModelRepository\nClassCddRepository" as domox.dom.crc.repository #FFF2CC {
+    }
+    package "domox.dom.crc.service\nCandidates\nDomainModels\nModelSynthesis" as domox.dom.crc.service #FFF2CC {
+    }
+    package "domox.dom.crc.diagram\nCandidateD3Graph\nDomainModelDiagramsD3" as domox.dom.crc.diagram #FFF2CC {
+    }
+
+    ' — rdf / UML geometry —
+    package "domox.dom.rdf\nUmlDiagramLayout\nDiagramJsonWriter\nOrthogonalRouter" as domox.dom.rdf #F8CECC {
+    }
+    package "domox.dom.rdf.geometry\nPt\nBox\nSegment" as domox.dom.rdf.geometry #F8CECC {
+    }
+
+    ' — code generation & test fixtures —
+    package "generate\nBaseCode\nClassDiagram\nJavaCode\nPumlCode" as generate #D0F0E0 {
+    }
+    package "domox.dom.fixtures\nLoadSampleFileFixture" as domox.dom.fixtures #F5F5F5 {
+    }
+}
+
+' =============================================================================
+'  1. MODULE DEPENDENCIES  (Maven reactor — dependencies point INWARD)
+' =============================================================================
+"domox-webapp"  --> "domox-domain" : «uses»
+"domox-adapter" --> "domox-domain" : «implements the ports»
+"domox-adapter" --> "external-libs"
+"domox-webapp"  --> "external-libs"
+"domox-domain"  --> "external-libs" : Causeway · Spring · JPA · RuleBook · Kotlin
+
+' =============================================================================
+'  2. PACKAGE DEPENDENCIES  (import edges inside domox-domain)
+' =============================================================================
+
+' ---- domox.dom.crc.diagram ----
+domox-domain.domox.dom.crc.diagram ..> domox-domain.domox.dom.crc.model
+domox-domain.domox.dom.crc.diagram ..> domox-domain.domox.dom.crc.service
+domox-domain.domox.dom.crc.diagram ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.crc.diagram ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.crc.diagram ..> domox-domain.domox.port
+domox-domain.domox.dom.crc.diagram ..> domox-domain.domox
+
+' ---- domox.dom.crc.model  (the CRC keystone) ----
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom.crc.diagram
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom.crc.service
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom.requirements
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom.rules.lexicon
+domox-domain.domox.dom.crc.model ..> domox-domain.domox
+domox-domain.domox.dom.crc.model ..> domox-domain.domox.dom
+
+' ---- domox.dom.crc.repository ----
+domox-domain.domox.dom.crc.repository ..> domox-domain.domox.dom.crc.model
+
+' ---- domox.dom.crc.service ----
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.dom.crc.model
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.dom.crc.repository
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.dom.rdf
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.dom.requirements
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.crc.service ..> domox-domain.domox.port
+domox-domain.domox.dom.crc.service ..> domox-domain.domox
+
+' ---- domox.dom.requirements (corpus ingestion) ----
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.crc.model
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.crc.diagram
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.crc.service
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.rdf
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom.rules.tdr
+domox-domain.domox.dom.requirements ..> domox-domain.domox.port
+domox-domain.domox.dom.requirements ..> domox-domain.domox.util
+domox-domain.domox.dom.requirements ..> domox-domain.domox
+domox-domain.domox.dom.requirements ..> domox-domain.domox.dom
+
+' ---- domox.dom.rules (+ catalog / lexicon / tdr) ----
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.crc.model
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.crc.diagram
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.crc.repository
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.crc.service
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.requirements
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.rules.catalog
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom.rules.lexicon
+domox-domain.domox.dom.rules ..> domox-domain.domox
+domox-domain.domox.dom.rules ..> domox-domain.domox.dom
+
+domox-domain.domox.dom.rules.catalog ..> domox-domain.domox.dom.nlp.vocab
+domox-domain.domox.dom.rules.catalog ..> domox-domain.domox.dom.rules
+
+domox-domain.domox.dom.rules.lexicon ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.rules.lexicon ..> domox-domain.domox.dom.nlp.vocab
+domox-domain.domox.dom.rules.lexicon ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.rules.lexicon ..> domox-domain.domox.dom.rules.catalog
+domox-domain.domox.dom.rules.lexicon ..> domox-domain.domox.dom.rules.tdr
+
+domox-domain.domox.dom.rules.tdr ..> domox-domain.domox.dom.nlp
+domox-domain.domox.dom.rules.tdr ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.rules.tdr ..> domox-domain.domox.dom.rules.catalog
+domox-domain.domox.dom.rules.tdr ..> domox-domain.domox.dom.rules.lexicon
+
+' ---- domox.dom.nlp (+ vocab) ----
+domox-domain.domox.dom.nlp ..> domox-domain.domox.dom.crc.model
+domox-domain.domox.dom.nlp ..> domox-domain.domox.dom.requirements
+domox-domain.domox.dom.nlp ..> domox-domain.domox.dom.rules
+domox-domain.domox.dom.nlp ..> domox-domain.domox.dom.rules.lexicon
+domox-domain.domox.dom.nlp ..> domox-domain.domox.dom.nlp.vocab
+domox-domain.domox.dom.nlp ..> domox-domain.domox.port
+domox-domain.domox.dom.nlp ..> domox-domain.domox
+domox-domain.domox.dom.nlp ..> domox-domain.domox.dom
+
+domox-domain.domox.dom.nlp.vocab ..> domox-domain.domox.dom.rules.lexicon
+
+' ---- domox.dom.rdf (+ geometry) ----
+domox-domain.domox.dom.rdf ..> domox-domain.domox.dom.rdf.geometry
+domox-domain.domox.dom.rdf ..> domox-domain.domox.port
+domox-domain.domox.dom.rdf ..> domox-domain.domox
+
+' ---- domox.port (the boundary) ----
+domox-domain.domox.port ..> domox-domain.domox.dom.rdf.geometry : «DTOs use Pt/Box»
+
+' ---- generate / fixtures ----
+domox-domain.generate ..> domox-domain.domox.dom.crc.model
+domox-domain.generate ..> domox-domain.domox.dom.rdf
+domox-domain.domox.dom.fixtures ..> domox-domain.domox.dom.requirements
+
+' =============================================================================
+'  3. READING NOTES
+' =============================================================================
+
+note bottom of domox-domain.domox.port
+  <b>domox.port</b> — the hexagonal boundary. Every port interface and its
+  domain-safe transfer object lives here, and only the adapter module
+  implements them. <i>Exception:</i> the port DTOs import
+  domox.dom.rdf.geometry (Pt/Box), so the "outside" surface reaches into a
+  domox-domain implementation package — the one leak in the boundary.
+end note
+
+note top of domox-domain.domox.dom.crc.model
+  <b>domox.dom.crc.model</b> is the keystone: 8 outgoing package edges. It is the
+  CRC entity set (Candidate / ClassCdd / DomainModel) plus the consistency
+  rules, and almost everything else reads or writes it.
+end note
+
+legend right
+  <b>Reading this diagram</b>
+  |<#DDE7F5>| Maven module (outside domox-domain) |
+  |<#EFEFEF>| shared kernel (root / base entity / util) |
+  |<#E1D5E7>| <b>domox.port</b> — boundary (ports & DTOs) |
+  |<#DAE8FC>| NLP analysis |
+  |<#D5E8D4>| rule engine (catalog / lexicon / TDR) |
+  |<#FFE6CC>| corpus ingestion (requirements) |
+  |<#FFF2CC>| CRC domain model |
+  |<#F8CECC>| RDF / UML geometry |
+  |<#D0F0E0>| code generation |
+  |<#F5F5F5>| test fixtures |
+  --
+  <b>A</b> ..> <b>B</b>  A imports a class from B
+  <b>A</b> --> <b>B</b>  Maven module dependency (compile)
+  --
+  <b>No sibling-module dependency:</b> domox-domain imports no other
+  domox-* module — the adapter depends on the domain, never the reverse.
+end legend
+
+note as N_MODULES
+  <b>domox-webapp</b> — the Spring Boot app (config · MCP tools · Wicket UI)
+  <b>domox-adapter</b> — infrastructure adapters (Nlp · Diagram · Layout · Rdf)
+  <b>external-libs</b> — Causeway · Spring · JPA · RuleBook · Kotlin · Postgres
+end note
+
+note as N_CYCLE
+  <b>The one big cycle.</b>  Ten packages form a single strongly-connected
+  component — crc.model, crc.diagram, crc.service, nlp, nlp.vocab,
+  requirements, rules, rules.catalog, rules.lexicon, rules.tdr.  The decisive
+  mutual pairs (both directions are real imports) are:
+    crc.model   <-> crc.diagram     crc.model   <-> crc.service
+    crc.model   <-> nlp             crc.model   <-> requirements
+    crc.model   <-> rules           crc.service <-> requirements
+    crc.service <-> rules           requirements <-> nlp
+    requirements <-> rules          nlp         <-> rules
+  plus rules.catalog <-> rules and rules.lexicon <-> rules, which pull the
+  rule-engine sub-packages into the same component.
+  The loop is closed by two entity references, not by an accident:
+  <b>crc.model.Candidate holds the nlp.Sentence it was extracted from</b>
+  (crc.model -> nlp.Sentence), while the nlp package references
+  crc.model.Candidate / crc.model.ReviewStatus and requirements.Document.
+  A sentence and the candidate derived from it are two views of one corpus
+  fact, so neither package can be its sole owner.
+end note
+
+note as N_AXES
+  <b>Three independent axes</b> sit outside that cycle and are cleanly
+  one-directional:
+    rdf        crc.service / requirements / generate -> rdf -> rdf.geometry
+    repository crc.service / rules -> crc.repository -> crc.model
+    generate   a standalone consumer of crc.model and rdf
+    port       every analysis package -> port, and port -> rdf.geometry
+               (the boundary leak noted above)
+end note
+
+@enduml
