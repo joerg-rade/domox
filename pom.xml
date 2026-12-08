@@ -223,7 +223,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.0</version>
                     <configuration>
-                        <argLine>-Xmx2048m -XX:+EnableDynamicAgentLoading</argLine>
+                        <argLine>${argLine} -Xmx2048m -XX:+EnableDynamicAgentLoading</argLine>
                         <includes>
                             <include>**/*Test.java</include>
                         </includes>
@@ -250,6 +250,26 @@
                     <groupId>net.masterthought</groupId>
                     <artifactId>maven-cucumber-reporting</artifactId>
                     <version>${maven-cucumber-reporting.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.16</version>
+                    <executions>
+                        <execution>
+                            <id>prepare-agent</id>
+                            <goals>
+                                <goal>prepare-agent</goal>
+                            </goals>
+                        </execution>
+                        <execution>
+                            <id>report</id>
+                            <phase>test</phase>
+                            <goals>
+                                <goal>report</goal>
+                            </goals>
+                        </execution>
+                    </executions>
                 </plugin>
                 <plugin>
                     <groupId>org.pitest</groupId>
@@ -334,6 +354,19 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
+            </plugin>
+            <!-- JaCoCo coverage: ACTIVE for every module.  The version and the two executions
+                 (prepare-agent + report) live in <pluginManagement> above; this bare declaration
+                 is what actually BINDS them to the build.  Declaring the plugin here (rather than
+                 in each module) is what makes coverage run "for all modules" — a <pluginManagement>
+                 entry alone only *configures* a plugin, it never activates it.
+                 prepare-agent (bound to initialize) sets the `argLine` property, which the
+                 surefire <argLine>${argLine} …</argLine> above then consumes, so the agent is
+                 injected into every forked test JVM.  The report goal writes
+                 target/site/jacoco/index.html per module. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
