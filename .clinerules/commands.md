@@ -21,6 +21,10 @@ small, because every line here is paid for on **every** turn;
 `.clinerules/skills/` = skills; `~/.clinerules/` = generic cross-project tech references
 (causeway, maven) — user-global Cline rules directory, loaded for every project.
 
+**The forbidden-command list is the top level's other always-active file** — `.clinerules/00-forbidden.md`,
+split out of this file and named `00-` so it sorts first: an irreversible command is the one rule a
+session must read *before* it acts, not after it has read a 359-line map.
+
 **Where a doc belongs** — a runbook that fires for one task type (the candidate-review pass, the
 sub-domain pass) is branch material, so it lives in `memory-bank/workflows/`, not at the top
 level; the top level keeps only the pointer that says when to open it. Adding a workflow = two
@@ -319,7 +323,9 @@ source "$HOME/.sdkman/bin/sdkman-init.sh" \
 # Terminal Command Guidelines
 
 ## Allowed Commands
-You are pre-approved to run the following commands automatically when needed:
+You are pre-approved to run the following commands automatically when needed. **Anything not listed here
+is not pre-approved**, and the forbidden set — `git commit`/`git push`/`rm` and the rest — is in
+`.clinerules/00-forbidden.md`, which governs when the two ever appear to disagree:
 
 ### Exact commands (first-token match):
 - 'source'
@@ -351,9 +357,7 @@ same call. (`run-app.sh` relies on the repo root as the CWD, so a wrong assumpti
 things.)
 
 ## Strictly Forbidden / Require Manual Confirmation
-DO NOT run these commands without explicit approval or if there is any doubt:
-- Any `rm` or `git reset --hard` command.
-- 'git push' or any commands that modify remote repositories.
-- 'git commit'
-- Any dependency modification commands like `npm install`, `mvn dependency:...`
-- Any command that modifies system configurations outside the workspace.
+
+→ **`.clinerules/00-forbidden.md`** — the list, and the one rule that makes it work: approval is only
+ever the user's own words, never the assistant's. It was split out of this file so it sorts first and is
+read before anything here.
