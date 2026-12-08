@@ -266,6 +266,45 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <!-- Coverage ratchet: fail `mvn verify` when this module's line/branch coverage drops
+                 below the level the current suite holds.  Declared here (not in the root pom) so it
+                 applies to domox-domain alone — the other modules have their own coverage profiles.
+                 The thresholds sit a few points below the measured values (line ~88%, branch ~74%
+                 after the TDR-smoke, candidate-service and port tests), so the ratchet catches a real
+                 regression without flaking on a small refactor. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>check-coverage</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <haltOnFailure>true</haltOnFailure>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.85</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.70</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 
