@@ -8,7 +8,9 @@
  *   * a `~` sibling selector that is not actually a sibling (the header placeholder must be a
  *     <body> child placed BEFORE #container — see PageAbstract.html);
  *   * `.container-fluid { width: 100% }` overflowing the body once a left margin appears;
- *   * a Bootstrap dropdown clipped by the very `overflow-y` the sidebar needs.
+ *   * a Bootstrap dropdown clipped by the very `overflow-y` the sidebar needs — so in the full-width
+ *     sidebar it is made static (expands in place) and in the collapsed rail it is made `fixed` (a
+ *     readable popup over the page, not a 4rem column of wrapped labels).
  *
  * All three are measured here rather than reasoned about.  `overflow-x: hidden` on `body` (from the
  * viewer's simple-sidebar.css) would HIDE the second one, so the container's right edge is asserted
@@ -128,7 +130,34 @@ const MEASURE = `(() => {
         position: getComputedStyle(menu).position,
         display: getComputedStyle(menu).display,
         transform: getComputedStyle(menu).transform,
-        inlinePosition: menu.style.position || '' }) : null,
+        inlinePosition: menu.style.position || '',
+        // the first item's box: an item TALLER than one line-height has WRAPPED, which is the
+        // unreadable column the collapsed popup exists to remove (compared against the same item in
+        // the expanded sidebar, where it is known to be on one line)
+        item: (() => { const it = menu.querySelector('.dropdown-item');
+            if (!it) return null;
+            return Object.assign(box(it), { lineHeight: getComputedStyle(it).lineHeight }); })(),
+        // A 'position: fixed' box is anchored to the viewport — and therefore escapes the sidebar's
+        // overflow — only while no ancestor between it and the viewport carries a transform/filter/
+        // contain, any of which would make that ancestor the containing block instead (re-anchoring
+        // AND re-clipping the popup).  The popup rule rests on this being empty, so it is asserted.
+        fixedBlockers: (() => { const out = [];
+            for (let e = menu.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+                const s = getComputedStyle(e);
+                if (s.transform !== 'none' || s.filter !== 'none' || s.perspective !== 'none'
+                    || /transform/.test(s.willChange)
+                    || /(^|\s)(layout|paint|strict|content)/.test(s.contain))
+                    out.push(e.tagName.toLowerCase() + '.' + e.className
+                        + ' [transform=' + s.transform + ' filter=' + s.filter
+                        + ' will-change=' + s.willChange + ' contain=' + s.contain + ']');
+            }
+            return out; })()
+    }) : null,
+    // the row the first sub-menu hangs off: the popup's own STATIC position comes from this box, so
+    // the popup has to track it (in the collapsed rail it hangs off the row's bottom edge)
+    firstRow: (() => { const li = document.querySelector('.domox-sidebar-nav > li');
+        const a = li && li.querySelector(':scope > .nav-link');
+        return a ? box(a) : null; })(),
     sidebarIsBodyChild: !!aside && aside.parentElement === document.body,
     containerIsBodyChild: !!container && container.parentElement === document.body,
     sidebarPrecedesContainer: precedes(aside, container),
@@ -231,7 +260,7 @@ check('#container does not overflow the viewport',
     page.container.right <= page.innerWidth + 1 && page.docScrollWidth <= page.innerWidth + 1,
     `right=${page.container.right} scrollWidth=${page.docScrollWidth} viewport=${page.innerWidth}`);
 
-// --- 5. the sub-menu expands in place ----------------------------------------
+// --- 5. the sub-menu expands in place (full-width sidebar) -------------------
 // opened through the REAL Bootstrap bundle, so the inline styles Popper writes are on the element
 // exactly as they are on the page — a stylesheet rule cannot beat those without !important
 await evaluate(`document.querySelector('.domox-sidebar-nav .dropdown-toggle').click()`);
@@ -242,7 +271,7 @@ check('the sub-menu opens',
     !!opened.menu && opened.menu.h > 0,
     opened.menu ? `display=${opened.menu.display} h=${opened.menu.h}px` : 'not in the DOM');
 if (opened.menu) {
-    check('the sub-menu expands in place rather than floating',
+    check('in the full-width sidebar the sub-menu expands in place rather than floating',
         opened.menu.position === 'static' && opened.menu.transform === 'none',
         `position=${opened.menu.position} transform=${opened.menu.transform}`
         + ` inline-position=${opened.menu.inlinePosition}`);
@@ -360,7 +389,77 @@ check('the collapsed rail still draws each menu glyph',
         && /Font Awesome 7 Free/.test(r.family) && r.weight === '900'),
     railTagged.map(r => `${r.slug}=${r.content}`).join(' | '));
 
-// and back again: the toggle is a toggle, not a one-way switch
+// --- 5d. in the rail, the sub-menu is a POPUP, not an in-place list ---------------------------
+// The user-visible failure this replaces: inside a 4rem rail an in-place sub-menu wraps every label
+// into a narrow column, so the list becomes an unreadable stack of broken lines.  Rule 6a therefore
+// makes the rail's sub-menu LEAVE the sidebar and float over the page.  Re-open the sub-menu first —
+// ticking the toggle above closed it again through Bootstrap's own outside-click handling, which is
+// what a user's click does too — and then measure it as the user sees it.
+await evaluate(`document.querySelector('.domox-sidebar-nav .dropdown-toggle').click()`);
+await sleep(400);
+const popup = await measure();
+console.log('  popup    : ' + JSON.stringify(popup.menu));
+console.log('  first row: ' + JSON.stringify(popup.firstRow));
+
+check('in the rail the sub-menu is a POPUP anchored to the viewport, not an in-place list',
+    !!popup.menu && popup.menu.h > 0 && popup.menu.position === 'fixed'
+      && popup.menu.transform === 'none',
+    popup.menu ? `display=${popup.menu.display} position=${popup.menu.position}`
+      + ` transform=${popup.menu.transform} inline-position=${popup.menu.inlinePosition}`
+      : 'not in the DOM');
+if (popup.menu) {
+    // the precondition of the whole design: a fixed box escapes the sidebar's `overflow` only while
+    // no ancestor between it and the viewport is a containing block for it
+    check('nothing between the popup and the viewport re-anchors a fixed box',
+        popup.menu.fixedBlockers.length === 0,
+        popup.menu.fixedBlockers.length ? popup.menu.fixedBlockers.join('; ')
+                                        : 'no transform/filter/contain on any ancestor');
+    check('the popup starts at the rail\'s edge and grows over the page beside it',
+        Math.abs(popup.menu.x - popup.sidebar.right) <= 1 && popup.menu.right > popup.sidebar.right,
+        `popup ${popup.menu.x}..${popup.menu.right} vs rail right edge ${popup.sidebar.right}`);
+    check('the popup is wide enough to be readable — the rail\'s 4rem is not',
+        popup.menu.w >= Math.round(12 * page.rootPx),
+        `${popup.menu.w}px wide vs min-width 12rem=${Math.round(12 * page.rootPx)}px`);
+    // readability, measured rather than assumed: the SAME item in the expanded sidebar is known to be
+    // on one line, so an equal height here means the labels are on one line again.  A wrapped label
+    // would be a multiple of the line-height taller.
+    check('the popup\'s labels are on ONE line — the same item height as in the expanded sidebar',
+        !!opened.menu && !!opened.menu.item && !!popup.menu.item
+          && popup.menu.item.h === opened.menu.item.h,
+        popup.menu.item
+          ? `popup item h=${popup.menu.item.h}px (line-height ${popup.menu.item.lineHeight})`
+            + ` vs expanded ${opened.menu.item && opened.menu.item.h}px`
+          : 'no .dropdown-item in the menu');
+    // `top: auto` hangs the popup off its own row's static position, and the bounds keep it on screen
+    check('the popup hangs off its own row and stays inside the viewport',
+        !!popup.firstRow && Math.abs(popup.menu.y - popup.firstRow.bottom) <= 1
+          && popup.menu.right <= popup.innerWidth + 1 && popup.menu.bottom <= popup.innerHeight + 1,
+        `popup y=${popup.menu.y} vs row bottom=${popup.firstRow && popup.firstRow.bottom};`
+          + ` right=${popup.menu.right} bottom=${popup.menu.bottom}`
+          + ` vs viewport ${popup.innerWidth}x${popup.innerHeight}`);
+}
+
+// …and a sidebar scroll does NOT drag it.  This is the documented trade-off of rule 6a, not a bug:
+// the fixed box's static position is resolved once, at layout, so the row moves and the popup stays
+// put over the page.  Asserting it pins the behaviour so a future change cannot quietly invert it
+// (and so the limitation is recorded where the geometry is measured, not only in a comment).  The
+// fixture's sidebar fits the viewport, so give it something to scroll — the same overflow a shorter
+// window produces — and re-measure.
+await evaluate(`(() => { const s = document.querySelector('.domox-sidebar');
+    s.style.paddingBottom = '2000px'; s.scrollTop = 120; return s.scrollTop; })()`);
+await sleep(250);
+const scrolled = await measure();
+check('a sidebar scroll moves the row but NOT the viewport-anchored popup (documented trade-off)',
+    !!scrolled.menu && !!scrolled.firstRow && !!popup.firstRow
+      && Math.abs(scrolled.firstRow.bottom - popup.firstRow.bottom) > 50     // the row really moved…
+      && scrolled.menu.y === popup.menu.y                                    // …and the popup did not
+      && scrolled.menu.bottom <= scrolled.innerHeight + 1
+      && scrolled.menu.right <= scrolled.innerWidth + 1,
+    `row bottom ${popup.firstRow && popup.firstRow.bottom} ->`
+      + ` ${scrolled.firstRow && scrolled.firstRow.bottom},`
+      + ` popup y ${popup.menu && popup.menu.y} -> ${scrolled.menu && scrolled.menu.y}`
+      + ` (stays within viewport ${scrolled.innerWidth}x${scrolled.innerHeight})`);
+
 await evaluate(`document.querySelector('.domox-sidebar-toggle-input').click()`);
 await sleep(300);
 const restored = await measure();

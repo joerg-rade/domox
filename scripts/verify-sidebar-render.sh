@@ -16,10 +16,13 @@
 #        silently;
 #     2. the offsets are exact and the page does not overflow (`#container` needs `width: auto`,
 #        because `.container-fluid`'s `width: 100%` plus a left margin runs past the body);
-#     3. the primary menu's sub-menu expands IN PLACE — a Bootstrap dropdown left absolutely
-#        positioned is clipped by the sidebar's own `overflow-y: auto`.  It is opened through the
-#        real Bootstrap bundle, so the inline styles Popper writes are on the element exactly as on
-#        the page (a stylesheet rule cannot beat those without !important).
+#     3. the primary menu's sub-menu renders correctly in BOTH sidebar states — a Bootstrap dropdown
+#        left absolutely positioned is clipped by the sidebar's own `overflow-y: auto`, so in the
+#        full-width sidebar it is made static and expands IN PLACE, while in the collapsed rail an
+#        in-place menu would wrap every label into a 4rem column and is instead made `position: fixed`
+#        so it escapes the sidebar and floats over the page as a readable popup.  It is opened through
+#        the real Bootstrap bundle, so the inline styles Popper writes are on the element exactly as
+#        on the page (a stylesheet rule cannot beat those without !important).
 #   Plus the counterpart: with the <aside> absent (the error page / `causeway.no.header` path) the
 #   offsets must vanish with it — there is no rule of their own to fall out of step.
 #
