@@ -91,27 +91,43 @@ OntologyDiagram restored = (OntologyDiagram) objectManager.debookmark(bm).getPoj
 `causeway-extensions-d3-metamodel`). `ObjectManager` / `ManagedObject` / `ObjectSpecification` are in
 `causeway-core-metamodel`.
 
-## 6. Inspecting a Causeway/Jena jar (how the facts above were obtained)
+## 6. Reading Causeway's own code — the checkout first, the jar only as a fallback
 
-```bash
-# 1. find the jar — exclude the sibling -tests.jar, which also matches "find"
-J=$(find ~/.m2/repository/org/apache/causeway -name 'causeway-core-metamodel-*.jar' \
-      | grep -vE 'sources|tests' | head -1)
+**A full Causeway source checkout is on this machine: `/home/jrade/projects/causeway`** — modules
+`core/`, `api/`, `extensions/vw/`, `viewers/`, `commons/`, `persistence/`, `security/`, `starters/`.
+It holds the exact files the facts above were derived from, so **read the file** (`read_files`, or
+`search_symbol` / `search_codebase` to locate it) rather than extracting a jar:
 
-# 2. API surface (javap needs SDKMAN sourced — it is not on PATH by default)
-source "$HOME/.sdkman/bin/sdkman-init.sh"
-javap -cp "$J" org.apache.causeway.core.metamodel.services.grid.LayoutResourceLookup
-
-# 3. readable code + bundled resources from the -sources.jar
-S=${J%.jar}-sources.jar
-unzip -l "$S" | grep -E 'grid|layout'
-unzip -p "$S" 'org/apache/causeway/core/metamodel/services/grid/FallbackGridProvider.java'
-unzip -p "$J" 'org/apache/causeway/core/metamodel/services/grid/GridFallbackLayout.xml'
+```
+core/metamodel/src/main/java/org/apache/causeway/core/metamodel/services/grid/LayoutResourceLookup.java
+core/metamodel/src/main/java/org/apache/causeway/core/metamodel/services/grid/FallbackGridProvider.java
+core/metamodel/src/main/java/org/apache/causeway/core/metamodel/services/grid/GridFallbackLayout.xml
+core/metamodel/src/main/java/org/apache/causeway/core/metamodel/services/grid/XmlLayoutRespectingFacetInstaller.java
+api/applib/src/main/java/org/apache/causeway/applib/layout/grid/bootstrap/BSCol.java
+api/applib/src/main/java/org/apache/causeway/applib/layout/component/FieldSet.java
+extensions/vw/d3/wicket/ui/…/components/D3Panel.java
+extensions/vw/d3/wicket/integration/…/components/D3Panel.css
 ```
 
 Worth re-reading before a layout change: `LayoutResourceLookup` (resource-name candidates),
 `FallbackGridProvider` + `GridFallbackLayout.xml` (the span-4 default), `BSCol`, `FieldSet`,
 `XmlLayoutRespectingFacetInstaller`.
+
+**The jar route is the FALLBACK** — for the exact version this build *resolves*, or when the checkout
+is absent. Do not reach for it first: `unzip -p`-per-file over `/tmp` extraction roots was **51% of one
+session's reads** (1,959 reads, 103 `unzip` calls) for files the checkout already contained, while no
+steering file mentioned it.
+
+```bash
+# only when the checkout is missing, or the question is the RESOLVED version
+J=$(find ~/.m2/repository/org/apache/causeway -name 'causeway-core-metamodel-*.jar' \
+      | grep -vE 'sources|tests' | head -1)
+source "$HOME/.sdkman/bin/sdkman-init.sh"   # javap is not on PATH by default
+javap -cp "$J" org.apache.causeway.core.metamodel.services.grid.LayoutResourceLookup
+unzip -p "${J%.jar}-sources.jar" \
+  'org/apache/causeway/core/metamodel/services/grid/FallbackGridProvider.java'
+unzip -p "$J" 'org/apache/causeway/core/metamodel/services/grid/GridFallbackLayout.xml'
+```
 
 ## 7. Related checks
 

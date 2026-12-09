@@ -23,7 +23,8 @@ small, because every line here is paid for on **every** turn;
 
 **The forbidden-command list is the top level's other always-active file** — `.clinerules/00-forbidden.md`,
 split out of this file and named `00-` so it sorts first: an irreversible command is the one rule a
-session must read *before* it acts, not after it has read a 359-line map.
+session must read *before* it acts, not after it has read a map this long. (This sentence used to carry a
+literal line count, which was stale the moment the map grew — a number nobody notices going wrong.)
 
 **Where a doc belongs** — a runbook that fires for one task type (the candidate-review pass, the
 sub-domain pass) is branch material, so it lives in `memory-bank/workflows/`, not at the top
@@ -119,7 +120,13 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   the exit code and the tail (or the last `n/11` progress line), or "still running" and exit 124. A bare
   `sleep` over ~20 s is killed *with its output lost*, which reads like the task failed; this is the cheap
   correct move, so reach for it rather than a `sleep 25; grep …` loop (21 of one session's 178 shell
-  calls). (`run-app.sh` and `verify-boot.sh` already wait for their own boot; this is for everything else.)
+  calls). **And do not run the whole bundle when one step's own script is the instrument**: a change to
+  a single render step has a seconds-long script — `verify-sidebar-render.sh`, `verify-ui-render.sh`,
+  `verify-uml-render.sh`, `verify-ontology-render.sh`, `verify-standalone-value-render.sh` each run
+  standalone — so reach for `check.sh` (~4 min) only when the change crosses steps or the run is the
+  final gate. (One session polled a full `check.sh` five times, via `wait-for-bg.sh`, for a change that
+  touched only the sidebar fixture, whose own script runs in seconds.) (`run-app.sh` and
+  `verify-boot.sh` already wait for their own boot; this is for everything else.)
 - **Webapp integration tests need the dev docker services up** → `domox-webapp`'s `*IntegTest` classes
   boot the full Spring context against a throwaway Testcontainers Postgres (self-contained), but some of
   them also reach the dev docker stack. `CorpusCandidateDedupIntegTest` calls the **real Stanford CoreNLP**
@@ -178,6 +185,12 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   panels go in a `bs:tabGroup`, not stacked rows; a diagram panel needs `span="12"`; a panel inside a
   tab is built while its tab is hidden) → `docs/causeway/causeway-ui-layout-guidelines.md`, and the
   condensed form in that reference's §8.
+- **Causeway's own sources — a full checkout, not a jar** → `/home/jrade/projects/causeway` (modules
+  `core/`, `api/`, `extensions/vw/`, `viewers/`, `commons/`, `persistence/`, `security/`, …). It holds
+  the exact files `CAUSEWAY-LAYOUT.md` was derived from, so read the file **there** — `read_files`, or
+  `search_symbol`/`search_codebase` to locate it — instead of unzipping a jar under `~/.m2`; §6 of that
+  reference is the recipe, and it names the file for each fact. (`~/.m2` remains the answer when the
+  question is the *resolved* version rather than the code.)
 - **The app's own chrome — the persistent left navigation sidebar, and taking over a `UiComponentType`**
   → `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md` §10 (why the header is a **component-factory
   takeover** rather than a layout — the header is not part of any layout XML; why the header's two roots
@@ -273,25 +286,25 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 15 steps (schema drift, archetype consistency,
+Quick checks after a change: run `bash scripts/check.sh` — all 16 steps (schema drift, archetype consistency,
 layout XML, script syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon
-glyphs, doc drift, enforcer rules by
+glyphs, doc drift, step-count agreement, enforcer rules by
 execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, five
 headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). The five
 renders are ONE step (they share a requirement — node plus a Chromium binary — and fail the same way). That
 is what
 CI runs in `.github/workflows/ci.yml` plus three local-only steps (schema drift, archetype consistency, doc
 drift). Two cheaper tiers:
-`bash scripts/check.sh --units` — steps 1–12, the iteration gate: no browser, no running instance, no
-container, ~1 min; and `bash scripts/check.sh --quick` — the ten instant, Maven-free steps (drift, archetype
+`bash scripts/check.sh --units` — steps 1–13, the iteration gate: no browser, no running instance, no
+container, ~1 min; and `bash scripts/check.sh --quick` — the eleven instant, Maven-free steps (drift, archetype
 consistency, layout
-XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift), which is
+XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift, step-count agreement), which is
 what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
 step is one edit — this sentence's count is the only prose to update. Only **one** step talks to a running
 app (the webjar probe on :8080); the five renders are **offline fixtures** — they load `domox.css`, the
 renderer `.mjs` and the webjars straight out of the source tree — so a stale *build* cannot pass them, but a
 stale **jar** in `~/.m2` can (the D3 extension's `D3Panel.css` is unpacked from it), so run `mvn -q validate`
-once after a dependency change. And skip `--units` if a full run is coming anyway — it repeats steps 1–12.
+once after a dependency change. And skip `--units` if a full run is coming anyway — it repeats steps 1–13.
 
 # Shell Execution Formatting Rules
 
@@ -316,10 +329,14 @@ fails in a way that reads like something else went wrong:
   stop and read the *region* you need (or `grep` a line number first) rather than re-reading whole; the
   body you already have is still valid. Only if the *same* call comes back empty **twice** is the call the
   thing to suspect.
-- **The editor tool caps `new_text` at ~6 000 characters.** A larger single call is rejected, and
-  the failure arrives *after* the whole block was composed, so it looks like the edit was refused.
-  Split anything longer into several calls (the plan doc for the UML gap-fix session went in as
-  three). Same applies to a large `old_text`.
+- **The editor tool caps `new_text` at 6 000 characters — a HARD limit, not a target.** A larger single
+  call is rejected, and the failure arrives *after* the whole block was composed, so it looks like the
+  edit was refused (3 of one session's 15 failed `editor` calls were exactly this). Split anything
+  longer into several calls (the plan doc for the UML gap-fix session went in as three). Same applies
+  to a large `old_text`. **To insert, anchor on `old_text`** — replace a small unique snippet with that
+  snippet plus the new text — rather than counting lines for `insert_line`: the count is off-by-one the
+  moment the file changed under you, and getting that boundary right cost one session 3 failed
+  `insert_line` calls plus 38 `wc -l` calls measuring for them.
 - **`grep -c` exits 1 when the count is 0** — so `grep -c … && …` silently does nothing exactly when
   the answer is "none", and inside a `set -e` script it aborts. Use `grep -c … || true`, or
   `[ "$(grep -c …)" = 0 ]`. (Same for `grep -q` on an empty input, and `find | grep -c` in a pipeline:

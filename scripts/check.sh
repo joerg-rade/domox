@@ -3,17 +3,18 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 15 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–12: everything except the five headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
-#   bash scripts/check.sh --quick    # the ten instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift (what the pre-commit hook runs)
+#   bash scripts/check.sh            # all 16 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + step-count agreement + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–13: everything except the five headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh --quick    # the eleven instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + step-count agreement (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
 # schema-drift guardrail applies. Steps that cannot run right now (e.g. the domox-db container
 # is not up) are skipped with a warning, not failed. Run from anywhere; the script cd's to the
 # repo root so mvn reactor paths and the DDL file resolve exactly as documented.
 #
-# Two steps are LOCAL only, by design: the schema-drift check (it diffs against the live dev DB) and the
-# doc-drift check (it needs the diff, and CI checks out shallow).  Both skip cleanly instead of failing.
+# Three steps are LOCAL only, by design: the schema-drift check (it diffs against the live dev DB), the
+# doc-drift check (it needs the diff, and CI checks out shallow), and the step-count agreement check (it
+# reads .clinerules/commands.md, which CI never sees).  All skip cleanly instead of failing.
 set -uo pipefail
 
 # Absolute path to THIS script, captured before the cd below: the step total is derived from the
@@ -222,6 +223,21 @@ else
   bad "a retired symbol is still described in the steering docs (see above)"
 fi
 
+# --- Step-count agreement (the prose that caches check.sh's derived step total) ---------------
+# check.sh derives its own total from its `step "…"` call sites, so adding a step is one edit — but the
+# prose that STATES the count is hand-cached in seven places (this usage block and the "Quick checks
+# after a change" paragraph of .clinerules/commands.md).  A doc that says 15 while the script runs 16 is
+# the drift this repo treats as a defect: .clinerules/commands.md is loaded on EVERY turn, so a wrong
+# count is a wrong instruction, and nothing else notices.  Instant and Maven-free.  See the script header.
+step "Step-count agreement (check.sh's derived total vs the prose)"
+if COUNTOUT=$(bash scripts/check-doc-counts.sh 2>&1); then
+  printf '%s\n' "$COUNTOUT" | sed 's/^/    /'
+  ok "the prose step counts match check.sh's derived total"
+else
+  printf '%s\n' "$COUNTOUT" | sed 's/^/    /'
+  bad "a prose step count is stale (see above)"
+fi
+
 # --- Quick mode: every step above is instant and Maven-free, so the pre-commit hook can afford
 # them all.  The Maven steps below are what --quick exists to skip.
 if [ "${1:-}" = "--quick" ]; then
@@ -305,9 +321,9 @@ else
 fi
 
 # --- `--units`: the iteration gate — everything except the browser/instance/container steps ----------
-# Steps 1–12 (drift, archetype consistency, layout XML, script syntax, Java imports, port wiring,
-# dependency alignment, mermaid, class-icon glyphs, doc drift, enforcer, unit tests + the offline UML
-# payload report) are what a change to the domain or a view model
+# Steps 1–13 (drift, archetype consistency, layout XML, script syntax, Java imports, port wiring,
+# dependency alignment, mermaid, class-icon glyphs, doc drift, step-count agreement, enforcer, unit tests
+# + the offline UML payload report) are what a change to the domain or a view model
 # needs, and they need no browser, no running instance and no container.  Before this tier existed the only
 # cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — five
 # headless Chromium renders, a probe against a running app and a Testcontainers boot, ~4 min in all.
