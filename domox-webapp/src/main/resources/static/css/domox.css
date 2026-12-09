@@ -228,20 +228,19 @@ td[class*="ContextSentence"] mark {
    The viewer renders the page header for UiComponentType.HEADER, and the header
    placeholder in PageAbstract.html is a <body> child placed BEFORE
    <div id="container">.  DomoxHeaderPanel takes that component type over and
-   emits two top-level elements — an <aside> (class domox-sidebar) FIRST, then a
-   <nav> (class domox-topbar) — so both are siblings of #container at body level.
+   emits ONE top-level element — an <aside> (class domox-sidebar) — so the
+   sidebar is a body-level sibling of #container, and the whole header (brand,
+   primary menu, secondary menu, user menu) is stacked inside it.  There is no
+   top navbar.
 
    That structure is what these rules lean on:
-     * `.domox-sidebar ~ #container` and `.domox-sidebar ~ .domox-topbar` offset
-       the page and the navbar by exactly the sidebar's width.  Both are SIBLING
-       selectors, and the <aside> is emitted FIRST precisely so that both can
-       reach what they offset (a `~` combinator matches FOLLOWING siblings only;
-       a fixed <aside> is out of flow, so the order costs nothing visually).
-       One mechanism, so the two offsets cannot fall out of step: they exist
-       exactly while the sidebar element is rendered — which is how
-       `causeway.no.header`, or the error page (which renders the navbar but
-       hides the sidebar), removes the sidebar and both offsets together, with
-       no rule of their own.
+     * `.domox-sidebar ~ #container` offsets the page by exactly the sidebar's
+       width.  It is a SIBLING selector, and the <aside> is the header's only
+       root, so the offset exists exactly while the sidebar element is rendered
+       — which is how `causeway.no.header` removes the sidebar and the offset
+       together, with no rule of their own.  A wrapper added between the two
+       would break the selector silently, which is why
+       scripts/verify-sidebar-render.sh asserts the DOM shape too.
      * `#container` must also get `width: auto`: .container-fluid sets
        `width: 100%`, and 100% + a left margin overflows the body (a horizontal
        scrollbar) — with `width: auto` and the framework's `margin-right: auto`
@@ -249,22 +248,27 @@ td[class*="ContextSentence"] mark {
      * the sidebar's id is #domoxSidebar, deliberately NOT the viewer's own
        #sidebar-wrapper / #wrapper (Causeway's slide-out action-prompt panel).
 
-   The primary (application) menu inside the sidebar is Causeway's own
-   ServiceActionsPanel — the same component the navbar uses — so it arrives as
+   Every menu inside the sidebar is Causeway's own ServiceActionsPanel — the same
+   component the viewer's own header used — so it arrives as
    <li class="nav-item dropdown"> items with a Bootstrap dropdown menu.  Inside a
-   fixed, scrolling sidebar an absolutely-positioned dropdown would be clipped by
-   `overflow-y`, so the menu is made static and expands in place.  The inline
-   styles Bootstrap's dropdown JS (Popper) writes are overridden with !important
-   — a stylesheet rule cannot otherwise beat an inline style.
+   fixed, scrolling sidebar an
+   absolutely-positioned dropdown would be clipped by `overflow-y`, so the menu
+   is made static and expands in place.  The inline styles Bootstrap's dropdown
+   JS (Popper) writes are overridden with !important — a stylesheet rule cannot
+   otherwise beat an inline style.
    --------------------------------------------------------------------------- */
 
-/* 1. The sidebar: fixed, full viewport height, flush with the left edge. */
+/* 1. The sidebar: fixed, full viewport height, flush with the left edge, and a flex column so the
+      four stacked blocks can be spaced from one place (and so the user menu can be pushed to the
+      bottom — see rule 2b). */
 .domox-sidebar {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
     width: 15rem;
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
     overflow-x: hidden;
     background-color: #004182;   /* the same blueprint blue as .bg-primary */
@@ -272,19 +276,57 @@ td[class*="ContextSentence"] mark {
     z-index: 1020;
 }
 
-/* 2. Offset the page — and the navbar — by the sidebar's width, but only while the sidebar is on
-      the page.  Both are SIBLING selectors, and the <aside> is the header's FIRST root, so both
-      follow it in document order and both are one mechanism: the offset exists exactly while the
-      sidebar element is rendered.  That is how `causeway.no.header` (or the error page, which
-      renders the navbar but hides the sidebar) removes the sidebar and its two offsets together,
-      with no rule of their own to fall out of step.  scripts/verify-sidebar-render.sh pins it. */
+/* 2. Offset the page by the sidebar's width, but only while the sidebar is on the page.  It is a
+      SIBLING selector and the <aside> is the header's only root, so the offset exists exactly while
+      the sidebar element is rendered — which is how `causeway.no.header` removes the sidebar and the
+      offset together, with no rule of their own to fall out of step.
+      scripts/verify-sidebar-render.sh pins it. */
 .domox-sidebar ~ #container {
     margin-left: 15rem;
     width: auto;
 }
-/* the top navbar starts where the sidebar ends; both are bg-primary, so they read as one bar */
-.domox-sidebar ~ .domox-topbar {
-    margin-left: 15rem;
+
+/* 2a. The brand / logo, at the top of the sidebar.  Bootstrap's .navbar-brand is kept on the <a>
+       (so the brand's own styling still applies); it is only made to fill the sidebar's width. */
+.domox-sidebar-brand {
+    flex: 0 0 auto;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, .25);
+}
+.domox-sidebar-brand .navbar-brand {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0;
+    padding: 0;
+    color: #ffffff;
+    font-size: 1.25rem;
+    line-height: 1.2;
+    white-space: normal;
+}
+.domox-sidebar-brand .navbar-brand:hover,
+.domox-sidebar-brand .navbar-brand:focus {
+    color: #ffffff;
+    text-decoration: none;
+}
+.domox-sidebar-brand .navbar-brand-logo {
+    max-height: 2rem;
+    max-width: 100%;
+}
+
+/* 2b. Each menu block is its own <nav> wrapper, so the spacing between the four blocks lives here
+       rather than on the <ul>s (which rule 3 already owns).  The user menu is the last block and is
+       pushed to the bottom of the sidebar when there is height to spare; when there is not, it simply
+       follows the others and the sidebar scrolls. */
+.domox-sidebar-nav-wrap {
+    flex: 0 0 auto;
+    border-top: 1px solid rgba(255, 255, 255, .25);
+}
+.domox-sidebar-nav-wrap:first-of-type {
+    border-top: 0;   /* the brand already draws the line above the first menu */
+}
+.domox-sidebar-user {
+    margin-top: auto;
 }
 
 /* 3. The primary menu, laid out vertically. */
@@ -346,6 +388,25 @@ td[class*="ContextSentence"] mark {
     font-size: .75rem;
     letter-spacing: .05em;
     text-transform: uppercase;
+}
+
+/* 4. The user menu (the tertiary dropdown): the toggle is a menu row like any other, with the avatar
+      (or the user icon, when there is no avatar) and the user name beside it.  The avatar and the name
+      were styled for the viewer's own light top bar, so their colours are restated for the sidebar's
+      blue. */
+.domox-sidebar-nav .avatar {
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-right: .5rem;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+.domox-sidebar-nav .userName {
+    color: #ffffff;
+}
+.domox-sidebar-nav .dropdown-toggle > i,
+.domox-sidebar-nav .dropdown-toggle > .fa {
+    margin-right: .5rem;
 }
 
 

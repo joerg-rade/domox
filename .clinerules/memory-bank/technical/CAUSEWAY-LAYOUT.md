@@ -234,25 +234,30 @@ it, two headers are rendered. Same mechanism as the D3 extension's object-page r
   `Component` vs Spring's annotation). Write the annotation fully qualified:
   `@org.springframework.stereotype.Component`. That is why the extension does too.
 
-**The DOM shape is the whole design** (see also `.clinerules/d3-diagram.md`-style note in
+**The DOM shape is the whole design** (see also the note at the head of the sidebar block in
 `domox.css`). `PageAbstract.html` renders `<wicket:container wicket:id="header">` as a **`<body>`
 child placed before `<div id="container" class="page container-fluid">`**, and a Wicket panel may have
-**several roots**. So the panel emits two — `<aside class="domox-sidebar">` and
-`<nav class="domox-topbar …">` — and both land as body-level siblings of `#container`. That buys
-three things at once:
+**several roots**. The panel emits **one** — `<aside class="domox-sidebar">` — which lands as a
+body-level sibling of `#container` and holds the **whole** header inside it: the brand, the primary
+(application) menu, the secondary menu and the user (tertiary) menu, in that order. There is **no top
+navbar any more**; the sidebar is the page's only chrome, on every page. That buys two things at once:
 
 - the sidebar can be `position: fixed` with **no wrapper of our own**;
-- the page container and the navbar are offset by two plain sibling rules in
-  `static/css/domox.css` — `.domox-sidebar ~ #container` and `.domox-sidebar ~ .domox-topbar`;
-- the `<nav>` stays a body child, which `sticky-top` **needs** (a sticky element cannot travel outside
-  its containing block).
+- the page container is offset by one plain sibling rule in `static/css/domox.css` —
+  `.domox-sidebar ~ #container`.
 
-- **The ORDER of the two roots is load-bearing.** A `~` combinator matches only *following* siblings,
-  so the `<aside>` must come **first** for both offsets to reach what they offset. A fixed `<aside>` is
-  out of flow, so the order costs nothing visually — and it makes the two offsets one mechanism, so
-  they cannot fall out of step. That is what gives the error page (which renders the navbar but hides
-  the sidebar) an un-offset, full-width bar instead of one indented by 15rem with nothing to its left.
-  A wrapper added "for tidiness", or the two roots swapped, breaks this silently.
+- **ONE top-level element, and the ORDER is load-bearing.** A `~` combinator matches only *following*
+  siblings, so the `<aside>` must come **first** for the offset to reach the container. A fixed
+  `<aside>` is out of flow, so the order costs nothing visually. Because the offset is a sibling rule
+  and the `<aside>` is the header's only root, the offset exists **exactly while the sidebar is on the
+  page** — there is no second rule to fall out of step, which is what gives `causeway.no.header` a
+  full-width page. A wrapper added "for tidiness", or anything else inserted between the two, breaks
+  this silently.
+- **The four blocks stack inside the `<aside>`, and that is CSS's job, not the markup's.** The sidebar
+  is `display: flex; flex-direction: column`, the brand and the three `<nav class="domox-sidebar-nav-wrap">`
+  wrappers are `flex: 0 0 auto`, and the user menu carries `margin-top: auto` so it sits at the
+  sidebar's foot whenever there is height to spare (and simply follows the others, with the sidebar
+  scrolling, when there is not).
 - **`#container` also needs `width: auto`.** `.container-fluid` is `width: 100%`, and 100% *plus* a left
   margin runs past the body's right edge. The viewer hides that with `body { overflow-x: hidden }`, so
   the symptom is **clipped content**, not a scrollbar — which is why the guardrail asserts the
@@ -260,17 +265,18 @@ three things at once:
 - **Ids must avoid the viewer's own `#sidebar-wrapper` / `#wrapper`** — those belong to Causeway's
   slide-out action-prompt panel (`ActionPromptSidebar`). The sidebar is `#domoxSidebar`.
 - **`causeway.no.header`** hides the whole panel (`onConfigure`, exactly as the viewer's `HeaderPanel`
-  does), so the sidebar *and* both offsets disappear together. On the **error page** the panel is still
-  rendered but the sidebar container is `setVisible(false)` — that is why the offset rules are scoped
+  does), so the sidebar *and* its offset disappear together. On the **error page** the panel is still
+  rendered but the sidebar container is `setVisible(false)` — that is why the offset rule is scoped
   rather than unconditional.
 
 **The menu bars are Causeway's own, moved not copied.** Each bar is built through the
 `UiComponentType.SERVICE_ACTIONS` factory (`ServiceActionsPanel`) with a `ServiceActionsModel(NavbarSection)`
 — the same call the viewer's header makes — so icons, interaction vetoes, section labels and sub-menus
-all keep working and the panel never has to know how a menu action becomes a link. The **primary** bar
-is added to the sidebar container, the **secondary** and **tertiary** (user dropdown) to the navbar.
-One trap: `container.add(bar)` must be given the container **whose markup is being rendered** for that
-id, because Wicket resolves a child id against it — the two are not interchangeable.
+all keep working and the panel never has to know how a menu action becomes a link. **All three bars go
+into the sidebar container** — primary, secondary, and the tertiary (user dropdown), which is the
+markup the panel already carries. One trap: `container.add(bar)` must be given the container **whose
+markup is being rendered** for that id, because Wicket resolves a child id against it — the two are not
+interchangeable.
 
 **A `position: absolute` dropdown is clipped by the sidebar's own `overflow-y: auto`.** The menu is made
 to expand in place (`.domox-sidebar-nav .dropdown-menu { position: static !important; transform: none
@@ -287,8 +293,10 @@ from). Note the registry field must be `transient`: Wicket serializes the sessio
 
 **Guardrails.** `scripts/verify-sidebar-render.sh` (a `check.sh` step and a CI step) renders the real
 DOM shape with the real `domox.css` + Bootstrap (CSS *and* JS bundle) in headless Chromium and asserts
-the geometry, the two offsets, that the sub-menu expands in place, and that the offsets vanish with the
-sidebar. `DomoxHeaderPanelFactoryTest` pins the `APPLIES_EXCLUSIVELY` rule as a pure function;
-`DomoxHeaderPanelTest` pins which menu bar lands where. Both are container-free and run in `check.sh`.
+the geometry, that the brand and all three menus are stacked inside the single `<aside>` (and that no
+top navbar is left), the container offset, that the sub-menu expands in place, and that the offset
+vanishes with the sidebar. `DomoxHeaderPanelFactoryTest` pins the `APPLIES_EXCLUSIVELY` rule as a pure
+function; `DomoxHeaderPanelTest` pins which menu bar lands where — and that the whole header is one
+sidebar. Both are container-free and run in `check.sh`.
 
 

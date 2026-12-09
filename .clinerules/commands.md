@@ -193,8 +193,9 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   question is the *resolved* version rather than the code.)
 - **The app's own chrome — the persistent left navigation sidebar, and taking over a `UiComponentType`**
   → `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md` §10 (why the header is a **component-factory
-  takeover** rather than a layout — the header is not part of any layout XML; why the header's two roots
-  must be body-level siblings **in that order**; and what the two `~` offsets rest on). Guardrail:
+  takeover** rather than a layout — the header is not part of any layout XML; why the whole header is
+  **one `<aside>` root** that must be a body-level sibling placed **before** `#container`; and what the
+  `~` offset rests on). Guardrail:
   `scripts/verify-sidebar-render.sh` — an offline headless-Chromium fixture (a `check.sh` and CI step), so
   for "is the sidebar/offset right?" prefer it over reasoning about the CSS.
 

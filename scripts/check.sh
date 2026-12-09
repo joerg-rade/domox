@@ -354,7 +354,7 @@ fi
 
 # The persistent left sidebar is the one piece of chrome whose correctness lives entirely in the
 # ASSEMBLED page: nothing is wrong with the markup, and nothing is wrong with the CSS, if the page
-# container overflows, the top navbar keeps an offset with no sidebar to its left, or the primary
+# container overflows, the container keeps an offset with no sidebar to its left, or the primary
 # menu's sub-menu is clipped by the sidebar's own `overflow-y`.  Asserts the geometry, and that the
 # offsets vanish with the sidebar.  Same skip behaviour.
 if SBAROUT=$(bash scripts/verify-sidebar-render.sh 2>&1); then

@@ -26,13 +26,15 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Guardrail for {@link DomoxHeaderPanel} — the header plus the persistent left navigation sidebar.
+ * Guardrail for {@link DomoxHeaderPanel} — the header, which is the persistent left navigation
+ * sidebar.
  *
- * <p><b>What this pins.</b>  That the panel renders the sidebar, and — the whole point of the
- * component — that the <em>primary</em> (application) menu is what lands in it, while the secondary
- * menu bar and the tertiary (user) dropdown stay in the top navbar.  Moving the primary menu is the
- * one thing a reader cannot see from the markup alone, because the menu bars are built in Java by
- * the component registry.</p>
+ * <p><b>What this pins.</b>  That the panel has exactly <em>one</em> root — the {@code <aside>} — and
+ * that the whole header (the brand, the primary application menu, the secondary menu and the user
+ * menu) is stacked <em>inside</em> it, in that order.  There is no top navbar any more, so the thing
+ * a reader cannot see from the markup alone is which container each menu bar was added to: the bars
+ * are built in Java by the component registry, and Wicket resolves a child id against the container
+ * whose markup is being rendered.</p>
  *
  * <p><b>How it runs without a Causeway session.</b>  The real panel is built from two things that
  * only exist inside a running viewer: the application's {@code HeaderUiModel} (via
@@ -146,13 +148,25 @@ class DomoxHeaderPanelTest {
         return elementOf(html, "<aside", "</aside>", "sidebar");
     }
 
-    /**
-     * The rendered markup of the top navbar.  Anchored on the navbar's own class, <b>not</b> on the
-     * first {@code <nav>}: the header's first root is an {@code <aside>} that contains a {@code <nav>}
-     * of its own, so a positional lookup would silently return the sidebar's.
-     */
-    private static String navbarOf(final String html) {
-        return elementOf(html, "<nav class=\"domox-topbar", "</nav>", "top navbar");
+    /** The position of the {@code nth} (1-based) occurrence of {@code needle}, or {@code -1}. */
+    private static int nthIndexOf(final String html, final String needle, final int nth) {
+        int at = -1;
+        for (int i = 0; i < nth; i++) {
+            at = html.indexOf(needle, at + 1);
+            if (at < 0) {
+                return -1;
+            }
+        }
+        return at;
+    }
+
+    /** How often {@code needle} occurs. */
+    private static int countOf(final String html, final String needle) {
+        int count = 0;
+        for (int at = html.indexOf(needle); at >= 0; at = html.indexOf(needle, at + needle.length())) {
+            count++;
+        }
+        return count;
     }
 
     private static String elementOf(
@@ -165,40 +179,42 @@ class DomoxHeaderPanelTest {
     }
 
     @Test
-    void rendersTheHeaderAndThePersistentLeftSidebar() {
+    void rendersTheWholeHeaderInOneSidebar() {
         final String html = render().getLastResponse().getDocument();
 
-        assertThat(html).as("the top navbar is still rendered")
-                .contains("domox-topbar");
-        assertThat(html).as("the sidebar is rendered, under its own id")
+        assertThat(countOf(html, "<aside")).as("the header has exactly one root").isEqualTo(1);
+        assertThat(html).as("the sidebar is rendered, under its own class")
                 .contains("class=\"domox-sidebar\"");
-        assertThat(html).as("the brand and the current user are still shown")
-                .contains("DoMoX").contains("sven");
+        assertThat(html).as("and the top navbar is gone")
+                .doesNotContain("domox-topbar")
+                .doesNotContain("navbar navbar-expand-md");
     }
 
     @Test
-    void putsThePrimaryApplicationMenuInTheSidebar() {
+    void stacksTheBrandAndAllThreeMenusInsideTheSidebar() {
         final String sidebar = sidebarOf(render().getLastResponse().getDocument());
 
-        assertThat(sidebar).as("the primary menu bar is rendered inside the sidebar")
-                .contains("domox-sidebar-nav");
-        assertThat(sidebar).as("the sidebar carries the PRIMARY section")
+        final int brand = sidebar.indexOf("domox-sidebar-brand");
+        final int primary = nthIndexOf(sidebar, "domox-sidebar-nav-wrap", 1);
+        final int secondary = nthIndexOf(sidebar, "domox-sidebar-nav-wrap", 2);
+        final int user = nthIndexOf(sidebar, "domox-sidebar-nav-wrap", 3);
+
+        assertThat(brand).as("the brand block is inside the sidebar").isGreaterThanOrEqualTo(0);
+        assertThat(user).as("the sidebar holds three menu blocks").isGreaterThan(0);
+        assertThat(brand).as("the brand comes before the menus").isLessThan(primary);
+
+        assertThat(sidebar.substring(primary, secondary)).as("the primary menu is the first block")
                 .contains("primary");
-        assertThat(sidebar).as("and neither of the two sections that belong to the navbar")
-                .doesNotContain("secondary")
-                .doesNotContain("tertiary");
-    }
+        assertThat(sidebar.substring(secondary, user)).as("the secondary menu is the second block")
+                .contains("secondary");
+        assertThat(sidebar.substring(user))
+                .as("the user menu is the last block, pinned to the sidebar's foot")
+                .contains("tertiary")
+                .contains("domox-sidebar-user");
 
-    @Test
-    void leavesTheSecondaryAndTertiaryMenusInTheTopNavbar() {
-        final String navbar = navbarOf(render().getLastResponse().getDocument());
-
-        assertThat(navbar).as("the secondary menu bar stays in the top navbar")
-                .contains("navbar-wrap secondary");
-        assertThat(navbar).as("the tertiary (user) menu bar stays in the top navbar")
-                .contains("dropdown-menu-right tertiary");
-        assertThat(navbar).as("and the primary menu bar is not in the navbar as well")
-                .doesNotContain("domox-sidebar-nav");
+        assertThat(sidebar).as("the brand and the current user are still shown")
+                .contains("DoMoX")
+                .contains("sven");
     }
 
 }

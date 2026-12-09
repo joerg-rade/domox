@@ -10,9 +10,10 @@
 #   (DomoxHeaderPanelTest / DomoxHeaderPanelFactoryTest) pin the Wicket side; this pins the rest.
 #
 #   Concretely, three things are asserted and each of them is a real failure mode:
-#     1. the header's two roots really are <body> children placed BEFORE #container, and the <aside>
-#        precedes both the <nav> and the container — the `~` sibling offset rules rest on that, and
-#        a wrapper added "for tidiness" would break them silently;
+#     1. the header really is ONE root — an <aside> that is a <body> child placed BEFORE #container,
+#        with the brand and the three menus stacked inside it — and the container FOLLOWS it: the
+#        `~` sibling offset rule rests on that, and a wrapper added "for tidiness" would break it
+#        silently;
 #     2. the offsets are exact and the page does not overflow (`#container` needs `width: auto`,
 #        because `.container-fluid`'s `width: 100%` plus a left margin runs past the body);
 #     3. the primary menu's sub-menu expands IN PLACE — a Bootstrap dropdown left absolutely
@@ -24,7 +25,7 @@
 #
 # What it does:
 #   Builds a fixture with the REAL page chrome — the DOM shape of PageAbstract.html's header
-#   placeholder plus DomoxHeaderPanel.html's two roots, the REAL static/css/domox.css, and
+#   placeholder plus DomoxHeaderPanel.html's single root, the REAL static/css/domox.css, and
 #   Bootstrap from the webjar (its CSS *and* its JS bundle) — then drives it in headless Chromium
 #   over the DevTools protocol and asserts the measurements (see verify-sidebar-render.mjs).
 #
@@ -89,10 +90,10 @@ cat > "$DIR/fixture.html" <<'HTML'
   Faithfulness note.  The two things reproduced here are the ones the sidebar's geometry depends on:
 
   * the DOM SHAPE of PageAbstract.html's header placeholder — a <body> child placed BEFORE
-    <div id="container" class="page container-fluid"> — with DomoxHeaderPanel.html's two roots in
-    the order the panel emits them.  The <aside> comes FIRST: both `.domox-sidebar ~ …` offset
-    rules depend on the elements they reach FOLLOWING the sidebar in document order.  (The <nav>
-    is position:sticky, and a fixed <aside> is out of flow, so the order costs nothing visually.)
+    <div id="container" class="page container-fluid"> — holding DomoxHeaderPanel.html's ONE root: an
+    <aside> with the whole header (brand, primary menu, secondary menu, user menu) stacked inside it.
+    The <aside> comes FIRST and the container FOLLOWS: the `.domox-sidebar ~ #container` offset rule
+    depends on that document order.  There is no top navbar.
 
   * the REAL static/css/domox.css and the REAL Bootstrap — the CSS *and* the JS bundle, because the
     sub-menu assertion is about the inline styles Bootstrap's dropdown (Popper) writes.
@@ -103,8 +104,12 @@ cat > "$DIR/fixture.html" <<'HTML'
   right edge is asserted directly instead).
 -->
 <aside class="domox-sidebar" id="domoxSidebar">
+  <div class="domox-sidebar-brand">
+    <a class="navbar-brand" href="#">DoMoX</a>
+  </div>
+
   <nav class="domox-sidebar-nav-wrap" role="navigation">
-    <ul class="domox-sidebar-nav">
+    <ul class="domox-sidebar-nav primary">
       <li class="nav-item dropdown">
         <a href="#" class="nav-link dropdown-toggle" id="primaryDropdownMenuLink"
            role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Model</a>
@@ -119,22 +124,25 @@ cat > "$DIR/fixture.html" <<'HTML'
       <li class="nav-item"><a class="nav-link" href="#">Diagrams</a></li>
     </ul>
   </nav>
-</aside>
 
-<nav class="domox-topbar navbar navbar-expand-md sticky-top navbar-dark bg-primary" role="navigation">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="#">DoMoX</a>
-    <ul class="navbar-nav navbar-wrap secondary">
+  <nav class="domox-sidebar-nav-wrap" role="navigation">
+    <ul class="domox-sidebar-nav secondary">
       <li class="nav-item"><a class="nav-link" href="#">About</a></li>
     </ul>
-    <ul class="navbar-nav tertiary">
-      <li class="nav-item dropdown"><a href="#" class="nav-link dropdown-toggle" role="button"
-          data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">sven</a>
-        <ul class="dropdown-menu dropdown-menu-right" role="menu"><li><a href="#">Sign out</a></li></ul>
+  </nav>
+
+  <nav class="domox-sidebar-nav-wrap domox-sidebar-user" role="navigation">
+    <ul class="domox-sidebar-nav tertiary">
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="tertiaryDropdownMenuLink" role="button"
+           data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">sven</a>
+        <ul class="dropdown-menu" role="menu" aria-labelledby="tertiaryDropdownMenuLink">
+          <li><a class="dropdown-item" href="#">Sign out</a></li>
+        </ul>
       </li>
     </ul>
-  </div>
-</nav>
+  </nav>
+</aside>
 
 <div id="container" class="page container-fluid">
   <div id="body"><div id="wrapper" class="toggled">

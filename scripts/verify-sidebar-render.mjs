@@ -71,29 +71,33 @@ for (let i = 0; i < 40; i++) {
 
 // ---- measurement ------------------------------------------------------------
 
-// One expression, one round trip: everything the assertions below need.  Note the two structural
-// facts (is the sidebar a body child, and does it PRECEDE #container) — they are what the
-// `.domox-sidebar ~ …` offset rules rest on, and they are invisible to any CSS-only review.
+// One expression, one round trip: everything the assertions below need.  Note the structural facts
+// (is the sidebar a body child, and does it PRECEDE #container) — they are what the
+// `.domox-sidebar ~ #container` offset rule rests on, and they are invisible to any CSS-only review.
 const MEASURE = `(() => {
   const aside = document.querySelector('.domox-sidebar');
-  const topbar = document.querySelector('.domox-topbar');
   const container = document.querySelector('#container');
   const menu = document.querySelector('.domox-sidebar-nav .dropdown-menu');
   const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const box = el => { const b = el.getBoundingClientRect();
     return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width),
-             h: Math.round(b.height), right: Math.round(b.right) }; };
+             h: Math.round(b.height), right: Math.round(b.right),
+             bottom: Math.round(b.bottom) }; };
   const precedes = (a, b) => !!(a && b &&
     (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+  // the aside's own children are the four stacked blocks, in the order the panel emits them
+  const blocks = aside ? [...aside.children] : [];
+  const at = i => blocks[i] ? Object.assign(box(blocks[i]), { cls: blocks[i].className }) : null;
   return JSON.stringify({
     rootPx, innerWidth: window.innerWidth, innerHeight: window.innerHeight,
     docScrollWidth: document.documentElement.scrollWidth,
+    navbarCount: document.querySelectorAll('.domox-topbar, .navbar-expand-md').length,
     sidebar: aside ? Object.assign(box(aside), {
         position: getComputedStyle(aside).position,
-        overflowY: getComputedStyle(aside).overflowY }) : null,
-    topbar: topbar ? Object.assign(box(topbar), {
-        position: getComputedStyle(topbar).position,
-        marginLeft: getComputedStyle(topbar).marginLeft }) : null,
+        overflowY: getComputedStyle(aside).overflowY,
+        flexDirection: getComputedStyle(aside).flexDirection,
+        blockCount: blocks.length,
+        brand: at(0), primary: at(1), secondary: at(2), user: at(3) }) : null,
     container: container ? Object.assign(box(container), {
         marginLeft: getComputedStyle(container).marginLeft }) : null,
     menu: menu ? Object.assign(box(menu), {
@@ -101,11 +105,8 @@ const MEASURE = `(() => {
         display: getComputedStyle(menu).display,
         transform: getComputedStyle(menu).transform,
         inlinePosition: menu.style.position || '' }) : null,
-    allBodyChildren: !!aside && !!topbar && !!container
-        && aside.parentElement === document.body
-        && topbar.parentElement === document.body
-        && container.parentElement === document.body,
-    sidebarPrecedesTopbar: precedes(aside, topbar),
+    sidebarIsBodyChild: !!aside && aside.parentElement === document.body,
+    containerIsBodyChild: !!container && container.parentElement === document.body,
     sidebarPrecedesContainer: precedes(aside, container)
   });
 })()`;
@@ -122,22 +123,24 @@ const check = (label, ok, detail) => {
 
 const page = await measure();
 console.log('  sidebar  : ' + JSON.stringify(page.sidebar));
-console.log('  topbar   : ' + JSON.stringify(page.topbar));
 console.log('  container: ' + JSON.stringify(page.container));
 
-if (!page.sidebar || !page.topbar || !page.container) {
-    console.error('\nSIDEBAR RENDER CHECK FAILED: the fixture did not render the sidebar/topbar/#container.');
+if (!page.sidebar || !page.container) {
+    console.error('\nSIDEBAR RENDER CHECK FAILED: the fixture did not render the sidebar/#container.');
     process.exit(1);
 }
 
 const remPx = Math.round(15 * page.rootPx);   // 15rem, resolved against the fixture's own root font
 
 
-// --- 1. the structure the offset rules rest on -------------------------------
-check('the header renders two roots at body level, before #container',
-    page.allBodyChildren && page.sidebarPrecedesTopbar && page.sidebarPrecedesContainer,
-    `bodyChildren=${page.allBodyChildren} asideBeforeNav=${page.sidebarPrecedesTopbar}`
-    + ` asideBeforeContainer=${page.sidebarPrecedesContainer}`);
+// --- 1. the structure the offset rule rests on -------------------------------
+check('the header is ONE root — a body child that PRECEDES #container',
+    page.sidebarIsBodyChild && page.containerIsBodyChild && page.sidebarPrecedesContainer,
+    `sidebarIsBodyChild=${page.sidebarIsBodyChild}`
+    + ` containerIsBodyChild=${page.containerIsBodyChild}`
+    + ` sidebarBeforeContainer=${page.sidebarPrecedesContainer}`);
+check('there is no top navbar left',
+    page.navbarCount === 0, `${page.navbarCount} navbar element(s) in the fixture`);
 
 // --- 2. the sidebar itself ---------------------------------------------------
 check('the sidebar is fixed, flush with the top-left corner',
@@ -148,8 +151,31 @@ check('the sidebar spans the viewport height',
 check('the sidebar is 15rem wide and scrolls its own overflow',
     page.sidebar.w === remPx && page.sidebar.overflowY === 'auto',
     `${page.sidebar.w}px vs 15rem=${remPx}px, overflow-y=${page.sidebar.overflowY}`);
+check('the sidebar is a flex COLUMN, so the blocks stack and the user menu can be pinned to the foot',
+    page.sidebar.flexDirection === 'column', `flex-direction=${page.sidebar.flexDirection}`);
 
-// --- 3. the page it offsets --------------------------------------------------
+// --- 3. the whole header, stacked inside it ----------------------------------
+// The brand and the three menus used to be split across two roots (the aside held the primary menu
+// and the brand sat in a top navbar).  They are all inside the aside now, and this is the assertion
+// that notices if one of them is left behind somewhere else.
+const S = page.sidebar;
+check('the brand and all three menus are the sidebar\'s own children, in order',
+    S.blockCount === 4
+      && /domox-sidebar-brand/.test(S.brand.cls)
+      && /domox-sidebar-nav-wrap/.test(S.primary.cls)
+      && /domox-sidebar-nav-wrap/.test(S.secondary.cls)
+      && /domox-sidebar-user/.test(S.user.cls),
+    `blocks=${S.blockCount} [${S.brand.cls}] [${S.primary.cls}] [${S.secondary.cls}] [${S.user.cls}]`);
+check('the four blocks are stacked, not side by side',
+    S.primary.y >= S.brand.bottom - 1 && S.secondary.y >= S.primary.bottom - 1
+      && S.user.y >= S.secondary.bottom - 1,
+    `y: brand=${S.brand.y} primary=${S.primary.y} secondary=${S.secondary.y} user=${S.user.y}`);
+check('the brand is at the sidebar\'s top and the user menu is pinned to its foot',
+    S.brand.y === S.y && Math.abs(S.user.bottom - S.bottom) <= 1,
+    `brand y=${S.brand.y} vs sidebar y=${S.y};`
+    + ` user bottom=${S.user.bottom} vs sidebar bottom=${S.bottom}`);
+
+// --- 4. the page it offsets --------------------------------------------------
 check('#container is offset by exactly the sidebar width',
     page.container.x === remPx && page.container.marginLeft === remPx + 'px',
     `x=${page.container.x} margin-left=${page.container.marginLeft} vs ${remPx}px`);
@@ -159,12 +185,6 @@ check('#container is offset by exactly the sidebar width',
 check('#container does not overflow the viewport',
     page.container.right <= page.innerWidth + 1 && page.docScrollWidth <= page.innerWidth + 1,
     `right=${page.container.right} scrollWidth=${page.docScrollWidth} viewport=${page.innerWidth}`);
-
-// --- 4. the top navbar -------------------------------------------------------
-check('the top navbar starts where the sidebar ends',
-    page.topbar.x === remPx, `x=${page.topbar.x} vs ${remPx}px`);
-check('the top navbar is sticky (which is why it must stay a body child)',
-    page.topbar.position === 'sticky', `position=${page.topbar.position}`);
 
 // --- 5. the sub-menu expands in place ----------------------------------------
 // opened through the REAL Bootstrap bundle, so the inline styles Popper writes are on the element
@@ -188,14 +208,13 @@ if (opened.menu) {
 }
 
 // --- 6. and with no sidebar, nothing is offset -------------------------------
-// the `causeway.no.header` / error-page path: the <aside> is not rendered, so no `~` rule matches
-// and both offsets must disappear together — there is no rule of their own to fall out of step
+// the `causeway.no.header` / error-page path: the <aside> is not rendered, so the `~` rule does not
+// match and the offset must disappear with it — there is no second rule to fall out of step
 await evaluate(`document.querySelector('.domox-sidebar').remove()`);
 await sleep(100);
 const bare = await measure();
-check('with no sidebar the page and the top navbar are not offset',
-    bare.container.x === 0 && bare.topbar.x === 0,
-    `container x=${bare.container.x} topbar x=${bare.topbar.x}`);
+check('with no sidebar the page is not offset',
+    bare.container.x === 0, `container x=${bare.container.x}`);
 
 if (failures.length) {
     console.error(`\nSIDEBAR RENDER CHECK FAILED (${failures.length}): ${failures.join('; ')}`);
