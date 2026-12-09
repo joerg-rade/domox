@@ -30,6 +30,14 @@
 # fixture carries, so a rule whose slug NO row carries is never exercised at all.
 # `domox.css` is the rule side; the fixture's `<aside>` is the row side.
 #
+# A THIRD comparison guards the FOOTER.  Rule 2d of `domox.css` keys on the footer `<nav>`'s `navbar` /
+# `fixed-bottom` classes, and the fixture carries a HAND COPY of Causeway's `FooterPanel.html` — which
+# nothing compared to the framework's own copy.  A framework change that renamed or dropped
+# `fixed-bottom` would leave the fixture asserting rule 2d's geometry against markup the app no longer
+# renders: passing, and proving nothing.  This half compares the fixture's footer `<nav>` class tokens to
+# Causeway's `FooterPanel.html`; it SKIPS (never fails) when that checkout is absent, since it is a
+# local-only dependency (set `DOMOX_CAUSEWAY` to relocate it).
+#
 # Both sides are read the same way, and the `<aside>` open tag is anchored on `class="domox-sidebar"`
 # — a bash comment above the fixture (and the panel's own javadoc) says "<aside>" in PROSE, and
 # matching a bare `<aside>` would start the region at that line and sweep in everything after it.
@@ -40,8 +48,9 @@
 # check had on its first run: it silently lost the brand and one nav wrapper from the panel's token
 # list and reported drift that was not there.
 #
-# Instant, Maven-free, no browser: it reads three files.  Part of `check.sh --quick` (so the pre-commit
-# hook gets it) and of the CI mirror.
+# Instant, Maven-free, no browser: it reads four files (the fourth, Causeway's `FooterPanel.html`, is
+# optional — the footer half SKIPS without it).  Part of `check.sh --quick` (so the pre-commit hook gets
+# it) and of the CI mirror.
 #
 # Usage:  bash scripts/check-sidebar-fixture.sh
 # Exit:   0 the fixture matches the panel and the slugs agree, 1 drifted (or the markup moved), 2 usage error.
@@ -89,6 +98,15 @@ css_menu_slugs() {
 # block names `top-menu-<Slug>` and `top-menu-Other` in prose.
 fixture_menu_slugs() {
   grep -oE 'dropdown-menu top-menu-[A-Za-z0-9-]+' "$1" | sed 's/.*top-menu-//' | sort -u
+}
+
+# The class tokens on the footer's <nav> (the element carrying `fixed-bottom`), from a hand copy or from
+# Causeway's source alike.  Anchored on `class="…fixed-bottom…"` rather than a bare `fixed-bottom`, so the
+# prose in a comment above the fixture (`the navbar is `fixed-bottom``) is not read as markup — the same
+# anchor-not-comment-stripper discipline as the <aside> extractor.
+footer_nav_classes() {
+  grep -oE 'class="[^"]*fixed-bottom[^"]*"' "$1" | head -1 \
+    | sed 's/class="//; s/"$//' | tr ' ' '\n' | grep -v '^$' | sort
 }
 
 PANEL_TOKENS=$(aside_tokens "$PANEL")
@@ -160,6 +178,44 @@ else
   echo "    exists in the font, and no row asks for it.  Fix the slug in $CSS, or add the row to the"
   echo "    fixture's <aside> in $FIXTURE if the app really does emit it (check the running viewer)."
   STATUS=1
+fi
+
+# --- 3. the fixture's FOOTER <nav> must be a copy of Causeway's FooterPanel ---------------------------
+# Rule 2d of domox.css keys on the footer's `navbar` / `fixed-bottom` classes.  The fixture carries a hand
+# copy of Causeway's FooterPanel.html; a framework change that renamed or dropped `fixed-bottom` would
+# leave the fixture asserting rule 2d's geometry against markup the app no longer renders.  Causeway is a
+# local-only checkout, so this half SKIPS (never fails) when it is absent.
+CAUSEWAY="${DOMOX_CAUSEWAY:-/home/jrade/projects/causeway}"
+FOOTER_PANEL="$CAUSEWAY/viewers/wicket/ui/src/main/java/org/apache/causeway/viewer/wicket/ui/components/footer/FooterPanel.html"
+
+if [ ! -f "$FOOTER_PANEL" ]; then
+  echo "    [SKIP] Causeway's FooterPanel.html not found at $FOOTER_PANEL —"
+  echo "           set DOMOX_CAUSEWAY to the Causeway checkout to compare the fixture's footer markup."
+else
+  FOOTER_SRC=$(footer_nav_classes "$FOOTER_PANEL")
+  FOOTER_FIX=$(footer_nav_classes "$FIXTURE")
+  if [ -z "$FOOTER_SRC" ]; then
+    echo "    [FAIL] no 'class=\"…fixed-bottom…\"' found in $FOOTER_PANEL — did Causeway's FooterPanel"
+    echo "           change shape?  Fix this check's extractor to match."
+    STATUS=1
+  elif [ -z "$FOOTER_FIX" ]; then
+    echo "    [FAIL] no 'class=\"…fixed-bottom…\"' found in $FIXTURE — the fixture must carry the footer"
+    echo "           the render check measures; without it rule 2d's geometry is asserted against nothing."
+    STATUS=1
+  elif [ "$FOOTER_SRC" = "$FOOTER_FIX" ]; then
+    echo "    [OK]   the fixture's footer <nav> carries Causeway's $(printf '%s\n' "$FOOTER_SRC" | wc -l | tr -d ' ') class token(s)"
+  else
+    echo "    [FAIL] the fixture's footer <nav> has drifted from Causeway's FooterPanel.html — rule 2d of"
+    echo "           domox.css keys on these classes, so a stale copy asserts the geometry of markup the"
+    echo "           app no longer renders."
+    echo
+    echo "      $FOOTER_PANEL  (the source of truth):"
+    printf '%s\n' "$FOOTER_SRC" | sed 's/^/        /'
+    echo
+    echo "      $FIXTURE  (the fixture's hand copy):"
+    printf '%s\n' "$FOOTER_FIX" | sed 's/^/        /'
+    STATUS=1
+  fi
 fi
 
 exit $STATUS

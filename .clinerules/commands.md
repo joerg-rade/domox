@@ -252,7 +252,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   docs and SQL alike, so a bare or case-variant query (`classType` **and** `ClassType`, or
   `dArchetype|CoadArchetype|coadArchetype`) is one branch written three times — the 2026-12-07 session spent
   ~250 KB on six such queries, four hitting the 100-result cap (`classType` bare, 41 KB, **twice**;
-  `dArchetype` variants, 48 KB, truncated). Anchor it (`\bclassType\b`, or two alternatives). And **a
+  `dArchetype` variants, 48 KB, truncated). Anchor it (`\bclassType\b`, or two alternatives). The same
+  trap fires on **UI vocabulary**: `login`, `Prototyping`, `logo` and `brand` each live in the CSS, the
+  Wicket markup *and* prose, so a bare one fills the cap as fast as a bare `classType` — anchor it too
+  (`PrototypingMenu`, `\.login\b`). And **a
   query you have already run is a query you have already run** — 11 identical `approvedArgumentTypes`
   searches in the 2026-12-07 session were the flake above being answered with repetition, not a strategy.
 - **A file you have already read this session is *already in context* — the only reasons to read it

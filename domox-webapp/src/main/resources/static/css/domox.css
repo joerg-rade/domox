@@ -2,6 +2,36 @@
   Classic Prussion Blue: 003153
   Rich CyanoType Paper: #1B4F8A or _#004182_
   Weathered / Architectural Blueprint: #35637C */
+/* ===========================================================================
+   RULE INDEX — what each numbered block below does.
+   Search for the marker text; the numbers are the file's OWN section markers,
+   NOT line numbers (a line number goes stale on the very next edit).
+   Two sections each number from 1 — the D3 graph rules first, then the sidebar;
+   the sidebar section even numbers two different blocks "4." — so grep the
+   marker text, never the number.
+   ---------------------------------------------------------------------------
+   D3 graph in list / table views
+     1  graph column: a fixed, narrow width; the panel clips the wider canvas
+     2  the CANVAS is sized independently of the narrow cell
+     3  the teaser SVG box is pinned to the visible cell
+     4  anchor the popup to its cell; keep the column from collapsing on hover
+     5  full graph as a popup while the graph CELL is hovered
+     6  .table-responsive's overflow would clip the popup
+     7  the bird's-eye minimap overlay
+   Persistent left sidebar (the header component-factory takeover)
+     1  the sidebar itself: fixed, full viewport height, flex column
+     2  offset the page by the sidebar's width (only while it is on the page)
+     2a the brand / logo row and its toggle
+     2b each menu block's <nav> wrapper spacing
+     2c the collapse / expand toggle
+     2d the page FOOTER — the second element that tracks the sidebar's width
+     3  the primary menu, laid out vertically
+     4  the sub-menu popup (floats over the page)
+     4a the USER menu's popup opens upward
+     4b the PROTOTYPING menu's popup opens upward
+     4  the user menu (tertiary dropdown) — the second "4." in this section
+     5  a Font Awesome icon on each primary-menu row
+   =========================================================================== */
 /* Base link color & decoration */
 a {
     color: #004182;

@@ -21,7 +21,10 @@ cd "$(dirname "$0")/.."      # repo root
 M2="${DOMOX_M2:-$HOME/.m2/repository}"
 RENDERER="domox-webapp/src/main/resources/org/apache/causeway/extensions/d3/wkt/integration/res/d3-integration.mjs"
 CSS="domox-webapp/src/main/resources/static/css/domox.css"
-DIR="domox-webapp/target/verify-ontology"
+# Per-run (`$$`): two concurrent runs of this check used to share this dir and clobber each other's
+# fixture and chrome-profile.  Still under target/ (the Chromium snap cannot read /tmp) and removed
+# by `mvn clean`.
+DIR="domox-webapp/target/verify-ontology.$$"
 
 # --- prerequisites (skip, never fail) ----------------------------------------
 
@@ -44,6 +47,17 @@ if [ -z "$D3_JAR" ]; then
   echo "SKIP: the d3 webjar is not in $M2 (run 'mvn -q validate' once)"
   exit 0
 fi
+
+# --- the probe's own syntax, BEFORE a browser is booted ----------------------
+# The probe keeps its measurement code in a TEMPLATE LITERAL, so a backtick inside a JS comment
+# there terminates the string — and without this the only symptom is Chromium's cryptic
+# "SyntaxError: Unexpected token" from the page console, after a browser has already started.  One
+# `node --check` names the file and the line first.  (check.sh step 4 runs the same check on every
+# .mjs; this puts it where the edit happens, so a bad probe cannot read as a render failure.)
+PROBE=scripts/verify-ontology-render.mjs
+[ -f "$PROBE" ] || { echo "ERROR: $PROBE not found (run from the repo root)"; exit 2; }
+"$NODE" --check "$PROBE" \
+  || { echo "ERROR: $PROBE has a syntax error — a backtick inside the MEASURE template literal is the usual cause"; exit 2; }
 
 # --- fixture -----------------------------------------------------------------
 
