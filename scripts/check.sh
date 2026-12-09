@@ -3,9 +3,9 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 16 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + step-count agreement + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–13: everything except the five headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
-#   bash scripts/check.sh --quick    # the eleven instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + step-count agreement (what the pre-commit hook runs)
+#   bash scripts/check.sh            # all 17 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + sidebar fixture + step-count agreement + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–14: everything except the five headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh --quick    # the twelve instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + sidebar fixture + step-count agreement (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
 # schema-drift guardrail applies. Steps that cannot run right now (e.g. the domox-db container
@@ -223,6 +223,31 @@ else
   bad "a retired symbol is still described in the steering docs (see above)"
 fi
 
+# --- Sidebar fixture vs the panel it renders (instant, Maven-free) ---------------------------
+# `scripts/verify-sidebar-render.sh` loads `DomoxHeaderPanel.html`'s <aside> markup into a headless
+# browser from a HAND-COPIED fixture — and a fixture is a second copy, so it drifts.  Nothing
+# compared the two: the render probe stayed green while the fixture's classes diverged from the
+# panel's (found 2026-12: the fixture carried `primary`/`secondary` on two menu <ul>s the panel never
+# emits), which is the worst kind of guardrail failure — the assertion passes, the artefact it is
+# about does not.  `scripts/check-sidebar-fixture.sh` extracts the ordered `domox-*` class tokens of
+# the panel's real <aside class="domox-sidebar"> and of the fixture's, and fails on an added,
+# renamed, dropped or reordered project-namespaced class.  It deliberately compares ONLY `domox-*`
+# tokens: the fixture may carry the extra non-project markup it needs to be renderable
+# (`nav-item`, `dropdown-menu`, …), but may not invent or rename a project class.  See
+# .clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md §10.
+step "Sidebar fixture (the render fixture's domox-* classes match the panel markup)"
+if SIDEOUT=$(bash scripts/check-sidebar-fixture.sh 2>&1); then
+  printf '%s\n' "$SIDEOUT" | sed 's/^/    /'
+  if printf '%s' "$SIDEOUT" | grep -q 'SKIP:'; then
+    skip "nothing to compare (see above)"
+  else
+    ok "the render fixture's domox-* classes match the panel's markup"
+  fi
+else
+  printf '%s\n' "$SIDEOUT" | sed 's/^/    /'
+  bad "the sidebar render fixture has drifted from DomoxHeaderPanel.html (see above)"
+fi
+
 # --- Step-count agreement (the prose that caches check.sh's derived step total) ---------------
 # check.sh derives its own total from its `step "…"` call sites, so adding a step is one edit — but the
 # prose that STATES the count is hand-cached in seven places (this usage block and the "Quick checks
@@ -321,8 +346,9 @@ else
 fi
 
 # --- `--units`: the iteration gate — everything except the browser/instance/container steps ----------
-# Steps 1–13 (drift, archetype consistency, layout XML, script syntax, Java imports, port wiring,
-# dependency alignment, mermaid, class-icon glyphs, doc drift, step-count agreement, enforcer, unit tests
+# Steps 1–14 (drift, archetype consistency, layout XML, script syntax, Java imports, port wiring,
+# dependency alignment, mermaid, class-icon glyphs, doc drift, sidebar fixture, step-count agreement,
+# enforcer, unit tests
 # + the offline UML payload report) are what a change to the domain or a view model
 # needs, and they need no browser, no running instance and no container.  Before this tier existed the only
 # cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — five

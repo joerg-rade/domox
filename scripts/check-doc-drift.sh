@@ -32,11 +32,34 @@
 #      `no longer`, `any more`, `used to`, …) — which is how a doc that names a retired symbol ON
 #      PURPOSE passes.  Verified: d3-diagram.md's "`DiagramPort#buildPlantUmlDiagram` … are all gone"
 #      is not reported, while commands.md's stale "`plantUml` member … Kroki-rendered PDF" is.
+#   6. a SECOND candidate shape, for the drift the symbol path above is structurally blind to: a
+#      KEBAB-CASE token (`[a-z][a-z0-9]*(-[a-z0-9]+)+`, >= 6 characters) removed from an HTML `class=`/
+#      `id=` attribute or a CSS selector — `'*.html'` and `'*.css'` are in the diff globs for it.
+#      Steps 2-4 cannot see it: a kebab token has no uppercase letter and no declaration keyword, and it
+#      is removed from markup, not from a `.java`/`.kt` file.  Verified: commit 6e57aa1 retired
+#      `<nav class="domox-topbar …">`, and the five CAUSEWAY-LAYOUT.md lines describing the old "two
+#      roots" were found BY HAND — this check ran over exactly that commit and reported clean, because
+#      `domox-topbar` never entered the candidate set.  This shape DELIBERATELY drops step 4's same-line
+#      owner test: the stale lines sat in a paragraph naming `DomoxHeaderPanel` two paragraphs earlier,
+#      so requiring co-occurrence would have hidden precisely the case it exists for.
+#      It adds ONE requirement the general shape does not have: the token must carry this project's CSS
+#      namespace, `domox-`.  Without it the shape reports a FALSE POSITIVE on that very commit —
+#      `container-fluid`, a Bootstrap class, was genuinely removed from `DomoxHeaderPanel.html` (a real
+#      `<div class="container-fluid">` wrapper), while the two doc lines naming it describe Causeway's own
+#      `<div id="container" class="page container-fluid">` in `PageAbstract.html` — an element this repo
+#      does not own and cannot retire.  A framework's class is not this project's contract, so the shape
+#      is scoped to the tokens the project mints; every custom class and id here is `domox-`-prefixed
+#      (`.domox-sidebar`, `.domox-sidebar-nav`, `#domoxSidebar`), which is what makes the prefix a
+#      faithful filter rather than a guess.
 #
 # Limits, on purpose: a retired name shorter than 6 characters, or with no internal capital (`diagram`,
 # `PDF`), is not checked — grepping for those drowns the check.  A doc that describes a retired member
-# WITHOUT naming its class is not reported; nor is a symbol moved between files.  Both are why this is a
-# hint to look, not a proof of correctness.
+# WITHOUT naming its class is not reported; nor is a symbol moved between files.  The kebab shape is
+# narrower still: a token is reported only from a line where it sits in a `class=`/`id=` attribute or a
+# CSS selector, only when the file it was removed from no longer carries it at all, and only when the
+# token carries the `domox-` namespace — so a retired class from a framework the docs merely describe
+# (`container-fluid`, `navbar-brand`) is out of scope.  All of these
+# are why this is a hint to look, not a proof of correctness.
 #
 # It is a LOCAL guardrail (pre-commit hook, `check.sh`), not a CI one: it needs history to diff against,
 # and CI checks out shallow — there the diff is empty and the check skips, like the schema-drift check.
@@ -50,7 +73,10 @@ RANGE="HEAD"
 while [ $# -gt 0 ]; do
   case "$1" in
     --range) RANGE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    # Print the header, whatever length it has grown to: the boundary is the first non-comment line, so
+    # this cannot itself become a cached number that drifts (it was `sed -n '2,51p'` once).
+    -h|--help) sed -n "2,$(( $(grep -n '^set -uo pipefail' "$0" | cut -d: -f1) - 1 ))p" "$0" \
+                 | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -60,7 +86,9 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
   exit 0
 fi
 
-DIFF="$(git diff -U0 "$RANGE" -- '*.java' '*.kt' '*.xml' '*.properties' '*.mjs' 2>/dev/null)" || {
+# `*.html` and `*.css` are diffed for the KEBAB-CASE shape (step 6): a retired HTML class/id or CSS
+# selector is a UI contract the steering docs describe, and neither lives in a `.java`/`.kt` file.
+DIFF="$(git diff -U0 "$RANGE" -- '*.java' '*.kt' '*.xml' '*.properties' '*.mjs' '*.html' '*.css' 2>/dev/null)" || {
   echo "    [SKIP] cannot diff '$RANGE' (unknown revision?)"
   exit 0
 }
@@ -69,9 +97,21 @@ if [ -z "$DIFF" ]; then
   exit 0
 fi
 
-# "file<TAB>removed line", one pair per removed line, then the declaration filter.  A deleted file has
-# `+++ /dev/null`, so its path is taken from the `--- a/…` line that precedes it — otherwise its removed
-# lines would be attributed to the previous file, and the owner name in the report would be wrong.
+# "file<TAB>removed line", one pair per removed line, with NO shape filter yet — both candidate shapes
+# below read this same set, so a new shape is a filter, not another pass over the diff.  A deleted file
+# has `+++ /dev/null`, so its path is taken from the `--- a/…` line that precedes it — otherwise its
+# removed lines would be attributed to the previous file, and the owner name in the report would be wrong.
+ALLREMOVED="$(printf '%s\n' "$DIFF" | awk '
+    /^--- a\//         { old = substr($0, 7); next }
+    /^\+\+\+ b\//      { f = substr($0, 7); next }
+    /^\+\+\+ \/dev\/null/ { f = old; next }
+    /^-/               { if (f != "") print f "\t" substr($0, 2) }')"
+if [ -z "$ALLREMOVED" ]; then
+  echo "    [SKIP] no removed line in '$RANGE' — nothing to check"
+  exit 0
+fi
+
+# --- shape 1: a retired declared member or type ------------------------------------------------------
 # The declaration filter keeps only a MEMBER or TYPE declaration: a visibility keyword
 # (`public`/`private`/`protected`) or a Kotlin/Java type or property
 # (`class`/`interface`/`enum`/`record`/`fun`/`val`/`var`/`def`).  A local statement
@@ -79,19 +119,11 @@ fi
 # parameter name that still exists and that the docs legitimately use, and it was the loudest false
 # positive of the first version of this check.
 DECL='(^|[^A-Za-z0-9_])(class|interface|enum|record|public|protected|private|fun|val|var|def)[^A-Za-z0-9_]'
-PAIRS="$(printf '%s\n' "$DIFF" | awk '
-    /^--- a\//         { old = substr($0, 7); next }
-    /^\+\+\+ b\//      { f = substr($0, 7); next }
-    /^\+\+\+ \/dev\/null/ { f = old; next }
-    /^-/               { if (f != "") print f "\t" substr($0, 2) }' \
-  | grep -E "$DECL" || true)"
-if [ -z "$PAIRS" ]; then
-  echo "    [SKIP] no removed line looks like a declaration — nothing to check"
-  exit 0
-fi
+PAIRS="$(printf '%s\n' "$ALLREMOVED" | grep -E "$DECL" || true)"
 
 TMP="$(mktemp)"
-trap 'rm -f "$TMP"' EXIT
+KTMP="$(mktemp)"
+trap 'rm -f "$TMP" "$KTMP"' EXIT
 : > "$TMP"
 while IFS=$'\t' read -r file line; do
   [ -n "$file" ] || continue
@@ -118,10 +150,6 @@ while IFS=$'\t' read -r file line; do
 done <<< "$PAIRS"
 
 CANDIDATES="$(sort -u "$TMP")"
-if [ -z "$CANDIDATES" ]; then
-  echo "    [OK]   no declared member or type was retired by this change"
-  exit 0
-fi
 
 # A doc line that names a retired symbol in order to say it is gone is not drift.
 GONE='gone|removed|removes|deleted|retired|no longer|any more|used to|not a property|was dropped'
@@ -141,13 +169,62 @@ $(printf '%s\n' "$FOUND" | sed 's/^/    /')"
   fi
 done <<< "$CANDIDATES"
 
+# --- shape 2: a retired kebab-case token (an HTML class/id, or a CSS selector) ------------------------
+# `domox-topbar` is the verified case: shape 1 cannot see it — no uppercase letter, no declaration
+# keyword, and it lived in `DomoxHeaderPanel.html`, which was not diffed at all — so a UI change that
+# retires a CSS class can leave the steering docs describing markup that no longer exists.
+# THREE filters keep the candidate set honest: the token must carry the project's `domox-` namespace
+# (see the header: without it the Bootstrap class `container-fluid` is reported against doc lines that
+# describe Causeway's own container), it must sit in a `class=`/`id=` attribute or a CSS
+# selector on the line it was removed from (so prose, a Java identifier and a package name are all out),
+# and the file it left must no longer carry it at all.  `-` is a word character here, so the boundary
+# classes exclude it — otherwise `domox-sidebar` would match inside `domox-sidebar-nav`.
+KEBAB='[a-z][a-z0-9]*(-[a-z0-9]+)+'
+B='[^A-Za-z0-9_-]'
+NS='domox-'
+: > "$KTMP"
+while IFS=$'\t' read -r file line; do
+  [ -n "$file" ] || continue
+  for tok in $(printf '%s' "$line" | grep -oE "$KEBAB" || true); do
+    case "$tok" in ??????*) ;; *) continue ;; esac
+    case "$tok" in "$NS"*) ;; *) continue ;; esac
+    if ! printf '%s' "$line" | grep -qE "(class|id)=[^>]*(^|${B})${tok}(${B}|$)" \
+       && ! printf '%s' "$line" | grep -qE "(^|${B})[.#]${tok}(${B}|$)"; then
+      continue
+    fi
+    if [ -f "$file" ] && grep -qE "(^|${B})${tok}(${B}|$)" "$file"; then continue; fi
+    printf '%s\t%s\n' "$tok" "$file" >> "$KTMP"
+  done
+done <<< "$ALLREMOVED"
+KTOKENS="$(sort -u "$KTMP")"
+
+KHITS=0
+KREPORT=""
+while IFS=$'\t' read -r tok file; do
+  [ -n "$tok" ] || continue
+  FOUND="$(grep -rnE --include='*.md' "(^|${B})${tok}(${B}|$)" .clinerules docs 2>/dev/null \
+    | grep -viE "$GONE" || true)"
+  if [ -n "$FOUND" ]; then
+    KHITS=$((KHITS + 1))
+    KREPORT="$KREPORT
+  '$tok' — retired from $file, but these doc lines still name it:
+$(printf '%s\n' "$FOUND" | sed 's/^/    /')"
+  fi
+done <<< "$KTOKENS"
+
 if [ "$HITS" -gt 0 ]; then
   echo "    [FAIL] $HITS retired symbol(s) still described in .clinerules/ or docs/:"
   printf '%s\n' "$REPORT"
+fi
+if [ "$KHITS" -gt 0 ]; then
+  echo "    [FAIL] $KHITS retired kebab-case token(s) (a CSS class/id) still described in .clinerules/ or docs/:"
+  printf '%s\n' "$KREPORT"
+fi
+if [ "$HITS" -gt 0 ] || [ "$KHITS" -gt 0 ]; then
   echo "    Fix the doc line — or add the word that says the thing is gone.  A steering doc is loaded"
   echo "    on every turn, so a stale line is a wrong instruction, not a cosmetic defect."
   exit 1
 fi
 
-echo "    [OK]   $(printf '%s\n' "$CANDIDATES" | grep -c . || true) retired symbol(s) — none is still described next to the class it left"
+echo "    [OK]   $(printf '%s\n' "$CANDIDATES" | grep -c . || true) retired symbol(s) and $(printf '%s\n' "$KTOKENS" | grep -c . || true) retired kebab token(s) — none is still described in the steering docs"
 exit 0

@@ -116,6 +116,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   inside the same call*: it prints the tail — or the `--grep` matches — plus the exit code when the command
   finished, or "still running" plus the poll hint when it did not (exit code 124, like `timeout`). Either
   way the log path is printed, so the follow-up is a plain `tail` / `grep` / `cat <logfile>.exit`.
+  **`-Dtest=OneClass` is *not* the exception** — surefire's startup alone is most of the ~50 s, so a
+  single test class is still over the cap and still dies with its output lost (one session ran
+  `mvn -o -pl domox-webapp test -Dtest=DomoxHeaderPanelTest` bare, got an empty result, and re-ran the
+  same test through `run-bg.sh` much later — the wasted call is the one the cap always wins).
   **A run already going → `bash scripts/wait-for-bg.sh <logfile>`** — one call, capped at 25 s, printing
   the exit code and the tail (or the last `n/11` progress line), or "still running" and exit 124. A bare
   `sleep` over ~20 s is killed *with its output lost*, which reads like the task failed; this is the cheap
@@ -241,7 +245,9 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   the large ones — `UmlDiagramLayout.java` (162 reads), `DiagramJsonWriter.java` (90), `d3-integration.mjs`
   (73) in the 2026-12-02 session. Pass `start_line`/`end_line` — a range read is ~5 KB where a whole-file
   read of the same file is ~40 KB — and prefer `read_files` over a shell `sed -n 'a,bp' <file>` for it (it
-  numbers the lines and takes several files in one call). **And get the path right the first time**: a
+  numbers the lines and takes several files in one call; a `sed` read gives neither, and the rule stands
+  as written rather than being pruned — the *one* legitimate `sed -n` is the `cat -A` whitespace probe in
+  the editor bullet below). **And get the path right the first time**: a
   wrong path costs a whole call — 15 of that session's 37 `LayoutPort.java` reads went to
   `…/java/domox/dom/LayoutPort.java` (a doubled `dom/` segment) before the real
   `…/java/domox/port/LayoutPort.java` was used, so confirm the path from a search hit rather than
@@ -249,6 +255,12 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   `ModelConsistency.java`, `ClassType.java`, `ClassArchetypeClassifier.java` and
   `scripts/check-archetype-consistency.sh` were each read whole 4–6 times in the 2026-12-07 session
   (`ClassType.java`, a small enum, six times) — read the method you are editing, not the file.
+  **The header/sidebar set is the family the rule most often fails to fire on, because it is *small***:
+  `DomoxHeaderPanel.html` is **66 lines** and was read whole **14×** in one 28-minute session, with
+  `DomoxHeaderPanelTest.java` 13×, `DomoxHeaderPanel.java` 12×, `verify-sidebar-render.sh` 9× and its
+  `.mjs` 10× — once before *each* edit round. A 66-line file *feels* free to re-read, which is why the
+  trigger must be "I read this three calls ago and am about to edit it", **not** "this file is long".
+  (The same set is what the sidebar fixture copies — see the sidebar-fixture step in `check.sh`.)
 - **IDE (JetBrains) MCP tools** → always pass `projectPath=/home/jrade/projects/domox`, otherwise they
   fail with "Unable to determine the target project".
   **Compile and lint with the IDE, not Maven.** `mvn test-compile` was run **15×** in the 2026-12-03
@@ -287,25 +299,25 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 16 steps (schema drift, archetype consistency,
+Quick checks after a change: run `bash scripts/check.sh` — all 17 steps (schema drift, archetype consistency,
 layout XML, script syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon
-glyphs, doc drift, step-count agreement, enforcer rules by
+glyphs, doc drift, sidebar fixture, step-count agreement, enforcer rules by
 execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, five
 headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). The five
 renders are ONE step (they share a requirement — node plus a Chromium binary — and fail the same way). That
 is what
 CI runs in `.github/workflows/ci.yml` plus three local-only steps (schema drift, archetype consistency, doc
 drift). Two cheaper tiers:
-`bash scripts/check.sh --units` — steps 1–13, the iteration gate: no browser, no running instance, no
-container, ~1 min; and `bash scripts/check.sh --quick` — the eleven instant, Maven-free steps (drift, archetype
+`bash scripts/check.sh --units` — steps 1–14, the iteration gate: no browser, no running instance, no
+container, ~1 min; and `bash scripts/check.sh --quick` — the twelve instant, Maven-free steps (drift, archetype
 consistency, layout
-XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift, step-count agreement), which is
+XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift, sidebar fixture, step-count agreement), which is
 what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
 step is one edit — this sentence's count is the only prose to update. Only **one** step talks to a running
 app (the webjar probe on :8080); the five renders are **offline fixtures** — they load `domox.css`, the
 renderer `.mjs` and the webjars straight out of the source tree — so a stale *build* cannot pass them, but a
 stale **jar** in `~/.m2` can (the D3 extension's `D3Panel.css` is unpacked from it), so run `mvn -q validate`
-once after a dependency change. And skip `--units` if a full run is coming anyway — it repeats steps 1–13.
+once after a dependency change. And skip `--units` if a full run is coming anyway — it repeats steps 1–14.
 
 # Shell Execution Formatting Rules
 
@@ -316,8 +328,9 @@ When preparing terminal execution requests:
 
 ## Tool limits that look like task failures
 
-Three hard limits of the *tools*, not of the repo — each one cost a session real time, and each one
-fails in a way that reads like something else went wrong:
+Hard limits of the *tools*, not of the repo — each one cost a session real time, and each one fails in a
+way that reads like something else went wrong. (The count is deliberately not written down: it was
+"three", and then a fourth arrived — a cached number here is one more thing that drifts.)
 
 - **A tool result that comes back empty — no output *and* no exit code — is a known harness flake, and
   it is not limited to `run_commands`.** It struck `read_files` and `search_codebase` in the 2026-12-07
@@ -338,10 +351,28 @@ fails in a way that reads like something else went wrong:
   snippet plus the new text — rather than counting lines for `insert_line`: the count is off-by-one the
   moment the file changed under you, and getting that boundary right cost one session 3 failed
   `insert_line` calls plus 38 `wc -l` calls measuring for them.
+  **A replace that fails on text you can plainly see is a whitespace mismatch, not a missing string** —
+  `DomoxHeaderPanel.html` is **tab**-indented while the `domox.css` / `verify-sidebar-render.mjs` beside it
+  are space-indented, and three `editor` replaces in one session failed with *"text not found"* on text
+  that was visibly there. One command names the difference — `cat -A <file> | sed -n 'a,bp'` (a tab shows
+  as `^I`, a line end as `$`) — and this is the **only** legitimate `sed -n` read: `read_files` numbers the
+  lines but does not reveal the characters, so it cannot answer "is that a tab?". Reach for it on the
+  *first* such failure, not the third.
 - **`grep -c` exits 1 when the count is 0** — so `grep -c … && …` silently does nothing exactly when
   the answer is "none", and inside a `set -e` script it aborts. Use `grep -c … || true`, or
   `[ "$(grep -c …)" = 0 ]`. (Same for `grep -q` on an empty input, and `find | grep -c` in a pipeline:
   the pipeline's status is `grep`'s.)
+- **A `run_commands` batch is not a licence to run *dependent* commands together — a batch executes
+  concurrently, and that race fails silently as a *false observation*, not as an error.** The tool's own
+  guidance is "independent complete shell commands … safe to run concurrently"; when they are not
+  independent, nothing errors and the wrong answer reads like a fact. Verified 2026-12-09: one command in
+  a batch ran `git status --short | grep -c zz-negtest` while another `mv`'d that very temp file out of the
+  tree — the status won the race and reported the file still present, which read as "my cleanup failed"
+  (the file *was* gone; the next call's `ls` showed it). Same shape as the `mvn … install` +
+  `spring-boot:run` batch above, where the app boots against a half-written jar and the symptom is "my
+  change had no effect". **So a command that *reads* a state and a command that *changes* that state belong
+  in different calls** — read first, then act on what came back. Independent *reads* are still the thing to
+  batch; that is why this file tells you to read several files in one `read_files` call.
 
 Example preference (use line continuations for long command chains):
 source "$HOME/.sdkman/bin/sdkman-init.sh" \

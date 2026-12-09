@@ -295,7 +295,13 @@ from). Note the registry field must be `transient`: Wicket serializes the sessio
 DOM shape with the real `domox.css` + Bootstrap (CSS *and* JS bundle) in headless Chromium and asserts
 the geometry, that the brand and all three menus are stacked inside the single `<aside>` (and that no
 top navbar is left), the container offset, that the sub-menu expands in place, and that the offset
-vanishes with the sidebar. `DomoxHeaderPanelFactoryTest` pins the `APPLIES_EXCLUSIVELY` rule as a pure
+vanishes with the sidebar. **That probe renders a HAND-COPIED fixture, so a second copy of the markup
+exists and can drift** — it did (2026-12: the fixture carried `primary`/`secondary` on two menu `<ul>`s the
+panel never emits), and nothing noticed, because the probe only checks geometry. `scripts/check-sidebar-fixture.sh`
+(a `check.sh` step and a CI step) closes that: it extracts the ordered `domox-*` class tokens of the panel's
+real `<aside class="domox-sidebar">` and of the fixture's and fails on an added, renamed, dropped or reordered
+project-namespaced class — deliberately ignoring the non-project markup (`nav-item`, `dropdown-menu`, …) the
+fixture needs to be renderable. `DomoxHeaderPanelFactoryTest` pins the `APPLIES_EXCLUSIVELY` rule as a pure
 function; `DomoxHeaderPanelTest` pins which menu bar lands where — and that the whole header is one
 sidebar. Both are container-free and run in `check.sh`.
 

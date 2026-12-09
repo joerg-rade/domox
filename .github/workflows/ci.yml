@@ -110,6 +110,13 @@ jobs:
       - name: UI render check (headless browser)
         run: bash scripts/verify-ui-render.sh
 
+      # `verify-sidebar-render.sh` loads the panel's markup from a HAND-COPIED fixture, so the fixture
+      # is a second copy that can drift: the render probe stays green while the fixture's classes
+      # diverge from DomoxHeaderPanel.html's.  This fails when an ordered `domox-*` class in the
+      # fixture's <aside> no longer matches the panel's.  Mirrors check.sh; also in the pre-commit hook.
+      - name: Sidebar fixture vs panel markup
+        run: bash scripts/check-sidebar-fixture.sh
+
       # Renders the real page chrome (PageAbstract's header placeholder + DomoxHeaderPanel's two
       # roots + the real domox.css + Bootstrap) and asserts the sidebar's geometry, that #container
       # does not overflow, that the sub-menu expands in place rather than being clipped by the

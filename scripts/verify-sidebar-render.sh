@@ -98,6 +98,14 @@ cat > "$DIR/fixture.html" <<'HTML'
   * the REAL static/css/domox.css and the REAL Bootstrap — the CSS *and* the JS bundle, because the
     sub-menu assertion is about the inline styles Bootstrap's dropdown (Popper) writes.
 
+  * the <aside> below is a HAND COPY of DomoxHeaderPanel.html's own root, because the menu bars are
+    built in Java and there is no page to fetch.  It must stay a copy: `scripts/check-sidebar-fixture.sh`
+    (a `check.sh` and CI step) compares the ordered `domox-*` class tokens of the two <aside> blocks and
+    fails on an invented, renamed, dropped or reordered one.  The tokens it ignores are the ones the
+    app's CSS never selects on — so the fixture no longer marks the first two menu <ul>s `primary` /
+    `secondary`, which the panel never emits; the `tertiary` on the user menu IS kept, because the
+    panel's own markup carries it.
+
   Deliberately NOT included: the viewer's own bootstrap-overrides-all-v2.css (its one relevant rule
   is `#container { padding: 0 }`, which cannot move an x position) and its simple-sidebar.css
   (`body { overflow-x: hidden }` would MASK the overflow this check exists to catch — the container's
@@ -109,7 +117,7 @@ cat > "$DIR/fixture.html" <<'HTML'
   </div>
 
   <nav class="domox-sidebar-nav-wrap" role="navigation">
-    <ul class="domox-sidebar-nav primary">
+    <ul class="domox-sidebar-nav">
       <li class="nav-item dropdown">
         <a href="#" class="nav-link dropdown-toggle" id="primaryDropdownMenuLink"
            role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Model</a>
@@ -126,7 +134,7 @@ cat > "$DIR/fixture.html" <<'HTML'
   </nav>
 
   <nav class="domox-sidebar-nav-wrap" role="navigation">
-    <ul class="domox-sidebar-nav secondary">
+    <ul class="domox-sidebar-nav">
       <li class="nav-item"><a class="nav-link" href="#">About</a></li>
     </ul>
   </nav>
