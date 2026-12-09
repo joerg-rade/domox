@@ -281,6 +281,8 @@ cat >> "$DIR/fixture.html" <<'HTML'
         <a href="#" class="nav-link dropdown-toggle" id="tertiaryDropdownMenuLink" role="button"
            data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">sven</a>
         <ul class="dropdown-menu" role="menu" aria-labelledby="tertiaryDropdownMenuLink">
+          <li><a class="dropdown-item" href="#">About</a></li>
+          <li><a class="dropdown-item" href="#">Switch theme</a></li>
           <li><a class="dropdown-item" href="#">Sign out</a></li>
         </ul>
       </li>

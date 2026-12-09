@@ -158,6 +158,20 @@ const MEASURE = `(() => {
     firstRow: (() => { const li = document.querySelector('.domox-sidebar-nav > li');
         const a = li && li.querySelector(':scope > .nav-link');
         return a ? box(a) : null; })(),
+    // the USER menu — the one row pinned to the sidebar's foot (rule 2b), and so the one whose popup
+    // rule 4a re-anchors to the viewport's bottom instead of hanging off the row's own edge.  userRow
+    // is the row itself, so the check can assert the popup's bottom edge lands ON it (the kept-in-step
+    // pair), and lastItem is the popup's last line — the thing the old behaviour pushed off screen.
+    userRow: (() => { const a = document.querySelector('.domox-sidebar-user .dropdown-toggle');
+        return a ? box(a) : null; })(),
+    userMenu: (() => { const m = document.querySelector('.domox-sidebar-user .dropdown-menu');
+        if (!m) return null;
+        const items = m.querySelectorAll('.dropdown-item');
+        return Object.assign(box(m), {
+            position: getComputedStyle(m).position,
+            display: getComputedStyle(m).display,
+            items: items.length,
+            lastItem: items.length ? box(items[items.length - 1]) : null }); })(),
     sidebarIsBodyChild: !!aside && aside.parentElement === document.body,
     containerIsBodyChild: !!container && container.parentElement === document.body,
     sidebarPrecedesContainer: precedes(aside, container),
@@ -297,6 +311,45 @@ if (opened.menu) {
           + ` right=${opened.menu.right} bottom=${opened.menu.bottom}`
           + ` vs viewport ${opened.innerWidth}x${opened.innerHeight}`);
 }
+
+// --- 5a. the USER menu's popup opens UPWARDS, not off the bottom of the screen ----------------
+// The user menu is pinned to the sidebar's foot (rule 2b), so rule 4's `top: auto` — which hangs a
+// popup off its own row's bottom edge — opens its menu DOWNWARD, past the viewport's foot, and the last
+// lines are then unreachable.  Rule 4a re-anchors THIS popup to the viewport's bottom instead, so it
+// grows upward and its bottom edge lands on the row's own bottom edge.  Both halves are asserted: the
+// popup's LAST ITEM must be inside the viewport (that is the reported bug), and the bottom edge must be
+// flush with the row (that is what keeps it reading as a flyout belonging to the row it opened from).
+await evaluate(`document.querySelector('.domox-sidebar-user .dropdown-toggle').click()`);
+await sleep(400);
+const userPopup = await measure();
+console.log('  user menu: ' + JSON.stringify(userPopup.userMenu));
+console.log('  user row : ' + JSON.stringify(userPopup.userRow));
+check('the user menu\'s sub-menu opens',
+    !!userPopup.userMenu && userPopup.userMenu.h > 0,
+    userPopup.userMenu ? `display=${userPopup.userMenu.display} h=${userPopup.userMenu.h}px`
+                       : 'not in the DOM');
+if (userPopup.userMenu) {
+    check('the user menu is still the SAME fixed popup — rule 4a re-anchors it, it does not opt out',
+        userPopup.userMenu.position === 'fixed',
+        `position=${userPopup.userMenu.position}`);
+    check('the user menu opens UPWARDS — its LAST line is inside the viewport, not below the fold',
+        !!userPopup.userMenu.lastItem
+          && userPopup.userMenu.lastItem.bottom <= userPopup.innerHeight
+          && userPopup.userMenu.bottom <= userPopup.innerHeight,
+        userPopup.userMenu.lastItem
+          ? `last item bottom=${userPopup.userMenu.lastItem.bottom}`
+            + ` (menu bottom=${userPopup.userMenu.bottom}) vs viewport height ${userPopup.innerHeight}`
+          : 'no .dropdown-item in the user menu');
+    check('and its bottom edge sits ON the row\'s bottom edge — it still belongs to its own row',
+        !!userPopup.userRow
+          && Math.abs(userPopup.userMenu.bottom - userPopup.userRow.bottom) <= 1
+          && userPopup.userMenu.y < userPopup.userRow.bottom,
+        `menu bottom=${userPopup.userMenu.bottom} vs row bottom=${userPopup.userRow.bottom}`
+          + ` (menu top=${userPopup.userMenu.y}, row top=${userPopup.userRow.y})`);
+}
+// close it again, so the sections below see the state they expect
+await evaluate(`document.querySelector('.domox-sidebar-user .dropdown-toggle').click()`);
+await sleep(300);
 
 // --- 5b. a Font Awesome icon on each tagged menu row -------------------------
 // The icon is a `::before` on the row's own <a>, keyed on the `top-menu-<Slug>` class Wicket puts on

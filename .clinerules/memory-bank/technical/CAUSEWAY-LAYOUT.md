@@ -317,10 +317,19 @@ viewport-anchored — which holds only while no ancestor between the menu and th
 the `--domox-sidebar-w` custom property (`15rem` normally, `4rem` in the rail — rule 6 overrides it), so
 the popup's left edge tracks the sidebar's right edge without a second hard-coded number;
 `width: max-content` + a `min-width` keeps the labels on one line, bounded by `max-width`/`max-height`.
+**The user menu is the exception, and it opens *upward* (rule 4a).** It is the one row pinned to the
+sidebar's foot (`margin-top: auto`), so `top: auto` would grow its popup down past the viewport and put
+the last lines out of reach. That row's distance from the viewport's foot *is* knowable — the sidebar is
+`top: 0; bottom: 0` with no padding, so the only gap under it is its `<ul>`'s own `padding-bottom` — so
+that gap is declared once as `--domox-nav-pad-y` and read in both places, and
+`.domox-sidebar-user .dropdown-menu { bottom: var(--domox-nav-pad-y) }` lands the popup's bottom edge on
+the row's bottom edge. That rule must sit **after** the generic one: equal specificity, so source order
+is what decides.
 Two honest limits, both pinned by the probe rather than hidden: a `fixed` box's static position is
-resolved once, so the popup does **not** follow its row when the *sidebar* scrolls, and a menu opened
-near the viewport's foot grows downward and can reach past it (`max-height` + `overflow-y` keep it
-scrollable).
+resolved once, so the popup does **not** follow its row when the *sidebar* scrolls (harmless for the user
+menu — it stays fully on screen, merely no longer flush with its row), and a menu opened from a row near
+the viewport's foot grows downward and can reach past it (`max-height` + `overflow-y` keep it scrollable)
+— which, for the primary/secondary rows whose offset CSS cannot read, is still the best it can do.
 
 **Testing it without a Causeway session.** `DomoxHeaderPanel extends PanelAbstract<String,
 Model<String>>` and calls the *virtual* `getHeaderModel()` in `onInitialize()`, so a `WicketTester` test

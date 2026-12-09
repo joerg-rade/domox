@@ -271,6 +271,10 @@ td[class*="ContextSentence"] mark {
        number.  The collapsed rail overrides it (rule 6).  The `~ #container` offsets (rules 2 and 6)
        are SIBLING rules and cannot inherit a property from here, so they still restate their width. */
     --domox-sidebar-w: 15rem;
+    /* the vertical padding of a menu <ul> (rule 3).  Declared once because the USER menu's popup is
+       anchored to the gap it leaves BELOW the last row (rule 4a), so the two must not drift apart: the
+       popup's bottom edge and the row's bottom edge are the same line only while they agree. */
+    --domox-nav-pad-y: .5rem;
     position: fixed;
     top: 0;
     left: 0;
@@ -378,11 +382,13 @@ td[class*="ContextSentence"] mark {
     white-space: nowrap;
 }
 
-/* 3. The primary menu, laid out vertically. */
+/* 3. The primary menu, laid out vertically.  The vertical padding is a NAMED value because it is also
+      the gap under the user menu's last row, which rule 4a anchors that popup's bottom edge to — so it
+      is declared on the sidebar (rule 1) and read in both places rather than written twice. */
 .domox-sidebar-nav {
     list-style: none;
     margin: 0;
-    padding: .5rem 0;
+    padding: var(--domox-nav-pad-y, .5rem) 0;
 }
 
 .domox-sidebar-nav .nav-link {
@@ -431,8 +437,10 @@ td[class*="ContextSentence"] mark {
       — which this sidebar deliberately has none of — or `position: absolute` inside the scroll
       container, which is exactly the clipped case this rule exists to escape.  The same constraint means
       a menu opened from a row near the viewport's foot grows downward and can reach past it; `max-height`
-      + `overflow-y` keep it scrollable rather than lost, but CSS cannot flip it upward without knowing
-      the row's offset.  The render check pins both behaviours so neither drifts silently. */
+      + `overflow-y` keep it scrollable rather than lost — and for the ONE row whose offset from the
+      viewport's foot IS knowable, the user menu pinned to that foot (rule 2b), rule 4a re-anchors the
+      popup so it opens upward instead.  The render check pins both behaviours so neither drifts
+      silently. */
 .domox-sidebar-nav .dropdown-menu {
     position: fixed !important;
     top: auto !important;
@@ -462,6 +470,35 @@ td[class*="ContextSentence"] mark {
 .domox-sidebar-nav .dropdown-menu .dropdown-item:focus {
     color: #ffffff;
     background-color: rgba(255, 255, 255, .12);
+}
+
+/* 4a. The USER menu's popup opens UPWARD.  Rule 4's `top: auto` hangs every popup off its own row's
+       STATIC position — the row's bottom edge — so a popup opened from the sidebar's last row (the user
+       menu, pinned to the foot by rule 2b) grows down past the viewport's foot and its last lines are
+       unreachable.  Rule 4's comment used to call this unfixable in CSS; it is not, for THIS row,
+       because the row's distance from the viewport's foot is a constant the stylesheet already knows:
+       the sidebar is `top: 0; bottom: 0` with NO padding (rule 1), so the only gap under the user row is
+       its own <ul>'s padding-bottom (rule 3), declared once as --domox-nav-pad-y (rule 1).
+
+       `bottom: var(--domox-nav-pad-y)` is measured from the viewport's foot (the box is `fixed`), so the
+       popup's bottom edge lands exactly ON the row's bottom edge and the whole menu — last line included
+       — is inside the viewport.  `top: auto` (rule 4) is kept: with only `bottom` set, the box is its
+       content height, growing upward from that edge.  `max-height: calc(100vh - 2rem)` (rule 4) still
+       bounds it from above, so a long user menu scrolls rather than running off the top edge.
+
+       This rule MUST come after rule 4: the two selectors have the same specificity, so source order
+       decides, and the `!important` here only has to beat Bootstrap's inline `bottom`.  It applies in
+       BOTH sidebar states, like rule 4 — the collapsed rail changes only the popup's `left`.
+
+       The same documented trade-off as rule 4 applies: a fixed box's position is resolved once, so if
+       the SIDEBAR is scrolled the row moves and the popup stays put.  For this row that degrades
+       harmlessly — the popup is still fully on screen, just no longer flush with its row — which is
+       strictly better than the off-screen popup it replaces.
+       scripts/verify-sidebar-render.sh pins it: it opens the user menu and asserts the popup's LAST ITEM
+       is inside the viewport AND its bottom edge is flush with the row's. */
+.domox-sidebar-user .dropdown-menu {
+    top: auto !important;
+    bottom: var(--domox-nav-pad-y) !important;
 }
 
 /* the caret sits at the far end of the row, as it does in a vertical menu */
