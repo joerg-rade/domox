@@ -122,6 +122,17 @@ shell or editor round trip, which is why the payload is ASCII-clean (see `D3-DIA
   webjar arrives transitively via `causeway-viewer-commons-model`, which declares it as a **literal
   version** (`7.3.0`) — it is in no BOM, so there is no property to align with. Read it from `~/.m2`,
   not from a declared dependency.
+- **The `.fa-<name>` rule carries no `content` — only `--fa` — and that bites a render probe** (verified
+  2026-12, in `verify-sidebar-render.mjs`). 7.3.0 declares
+  `.fa-angles-left{--fa:"\f100"}` and resolves every glyph in **one** shared rule,
+  `:is(.fas,.far,.fab,.fa-solid,.fa-regular,.fa-brands,.fa-classic,.fa):before{content:var(--fa)/""}`.
+  Two consequences: (a) a stylesheet that wants to *change* a glyph can override `content` on its own
+  selector **or** set `--fa` on the element (custom properties inherit into the pseudo-element) — but
+  overriding `content` is the one that does not depend on load order; and (b) reading a glyph back with
+  `getComputedStyle(el, '::before').content` returns the substituted codepoint **with the alternative
+  text still attached** — the string is `"\uf100" / ""`, **not** three characters — so a probe that
+  assumes `c.length === 3` reads `''` and reports a *missing* glyph that is plainly on screen. Match the
+  first quoted character (`/^"([\s\S])"/`) instead of counting characters.
 - **Do NOT pin `font-awesome` in our own pom — it makes things worse, not better.** It is possible (and
   there is precedent: the root pom pins the transitive webjar `d3-hierarchy`), but a version *we*
   declare wins over Causeway's transitive one, which (a) freezes the resolved font while Causeway's own

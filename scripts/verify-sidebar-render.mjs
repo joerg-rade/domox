@@ -98,6 +98,24 @@ const MEASURE = `(() => {
     rootPx, innerWidth: window.innerWidth, innerHeight: window.innerHeight,
     docScrollWidth: document.documentElement.scrollWidth,
     navbarCount: document.querySelectorAll('.domox-topbar, .navbar-expand-md').length,
+    // the collapse / expand toggle in the brand row, and the two computed facts the collapsed rail
+    // is asserted through: whether the brand link and the label spans are hidden, and which glyph the
+    // toggle's <i> currently draws (it flips between fa-angles-left and fa-angles-right, rule 6).
+    toggle: (() => {
+      const t = aside && aside.querySelector('.domox-sidebar-toggle');
+      const i = t && t.querySelector('i');
+      const row = aside && aside.querySelector('.domox-sidebar-brand');
+      const brandLink = aside && aside.querySelector('.domox-sidebar-brand .navbar-brand');
+      const label = aside && aside.querySelector('.domox-sidebar-nav .nav-link span');
+      return {
+        box: t ? box(t) : null,
+        rowLeft: row ? Math.round(row.getBoundingClientRect().left) : null,
+        rowRight: row ? Math.round(row.getBoundingClientRect().right) : null,
+        brandLinkHidden: brandLink ? getComputedStyle(brandLink).display === 'none' : null,
+        labelHidden: label ? getComputedStyle(label).display === 'none' : null,
+        glyph: i ? getComputedStyle(i, '::before').content : null
+      };
+    })(),
     sidebar: aside ? Object.assign(box(aside), {
         position: getComputedStyle(aside).position,
         overflowY: getComputedStyle(aside).overflowY,
@@ -243,8 +261,17 @@ const icons = page.menuIcons || [];
 // a `::before` with a glyph computes to the string `"<char>"` — three characters, quoted.  Read the
 // code point back out and range-check it rather than comparing serializations: a Private-Use-Area
 // code point is what a FontAwesome glyph IS, and one outside the PUA is a literal the font lacks.
-const glyphOf = c => (typeof c === 'string' && c.length === 3 && c[0] === '"' && c[2] === '"')
-    ? c.charCodeAt(1).toString(16) : '';
+// FontAwesome 7 draws its glyphs through a `--fa` custom property and a shared
+// `:is(.fa,…):before { content: var(--fa)/"" }` rule, and Chrome serializes THAT with the alternative
+// text still attached — `"\uf100" / ""` — so the extractor reads the first quoted character rather
+// than assuming the whole string is three characters.  (A rule of our own that sets `content: "\f101"`
+// computes to the bare three-character form; both must read the same, or the two states of the same
+// toggle would be measured by two different rules.)
+const glyphOf = c => {
+    if (typeof c !== 'string') return '';
+    const m = /^"([\s\S])"/.exec(c);
+    return m ? m[1].charCodeAt(0).toString(16) : '';
+};
 const isPua = c => { const n = parseInt(glyphOf(c), 16); return n >= 0xe000 && n <= 0xf8ff; };
 const tagged = icons.filter(r => r.slug);
 const plain = icons.filter(r => !r.slug && r.iconAndGap !== null);
@@ -284,6 +311,64 @@ if (page.faLinked) {
 } else {
     console.log('  [SKIP] no font-awesome webjar in the local repository — glyph SHAPE left unchecked');
 }
+
+// --- 5c. the collapse / expand toggle, and the icon-only rail it switches to -----------------
+// The state is pure markup + CSS: the toggle is a <label> wrapping a checkbox, and rule 6 keys the
+// collapsed rail on `:has(input:checked)`.  So this drives it the way a user does — tick the checkbox —
+// and re-measures.  That is the only way to know the rail really narrows AND the page really follows
+// it: the sidebar's width and the `~ #container` offset are two separate rules and can drift apart,
+// which is exactly the failure that would leave the page overlapping the rail.
+const expandedToggle = page.toggle || {};
+check('the brand row carries the collapse / expand toggle, at its far right',
+    !!expandedToggle.box && expandedToggle.box.right <= expandedToggle.rowRight + 1
+      && expandedToggle.box.x >= expandedToggle.rowLeft,
+    expandedToggle.box
+      ? `toggle ${expandedToggle.box.x}..${expandedToggle.box.right}`
+        + ` in brand row ${expandedToggle.rowLeft}..${expandedToggle.rowRight}`
+      : 'no .domox-sidebar-toggle in the DOM');
+check('expanded, the sidebar shows its labels and the glyph points at the collapse',
+    expandedToggle.brandLinkHidden === false && expandedToggle.labelHidden === false
+      && glyphOf(expandedToggle.glyph) === 'f100',   // fa-angles-left
+    `brandLinkHidden=${expandedToggle.brandLinkHidden} labelHidden=${expandedToggle.labelHidden}`
+      + ` glyph=${glyphOf(expandedToggle.glyph)}`);
+
+await evaluate(`document.querySelector('.domox-sidebar-toggle-input').click()`);
+await sleep(400);
+const rail = await measure();
+console.log('  collapsed: ' + JSON.stringify(rail.sidebar));
+const railPx = Math.round(4 * page.rootPx);   // 4rem, the rail's width in rule 6
+
+check('ticking the toggle collapses the sidebar to an icon-only rail',
+    rail.sidebar.w === railPx, `${rail.sidebar.w}px vs 4rem=${railPx}px`);
+check('and the page follows it — #container is offset by the COLLAPSED width, not the full one',
+    rail.container.x === railPx && rail.container.marginLeft === railPx + 'px',
+    `x=${rail.container.x} margin-left=${rail.container.marginLeft} vs ${railPx}px`);
+check('the collapsed rail hides the labels (the brand name and every menu row)',
+    rail.toggle.brandLinkHidden === true && rail.toggle.labelHidden === true,
+    `brandLinkHidden=${rail.toggle.brandLinkHidden} labelHidden=${rail.toggle.labelHidden}`);
+check('the collapsed rail does not overflow the viewport either',
+    rail.container.right <= rail.innerWidth + 1 && rail.docScrollWidth <= rail.innerWidth + 1,
+    `right=${rail.container.right} scrollWidth=${rail.docScrollWidth} viewport=${rail.innerWidth}`);
+check('the toggle now points the other way — back at the expanded sidebar',
+    glyphOf(rail.toggle.glyph) === 'f101',   // fa-angles-right
+    `glyph=${glyphOf(rail.toggle.glyph)}`);
+// the rail is still a usable rail: the labels go, but each menu row's glyph stays (that is what
+// "icon-only" means, and a rule that hid the ::before too would leave an empty rail)
+const railTagged = (rail.menuIcons || []).filter(r => r.slug);
+check('the collapsed rail still draws each menu glyph',
+    railTagged.length >= 2 && railTagged.every(r => isPua(r.content)
+        && /Font Awesome 7 Free/.test(r.family) && r.weight === '900'),
+    railTagged.map(r => `${r.slug}=${r.content}`).join(' | '));
+
+// and back again: the toggle is a toggle, not a one-way switch
+await evaluate(`document.querySelector('.domox-sidebar-toggle-input').click()`);
+await sleep(300);
+const restored = await measure();
+check('ticking it again restores the expanded sidebar and its offset',
+    restored.sidebar.w === remPx && restored.container.x === remPx
+      && restored.toggle.labelHidden === false,
+    `${restored.sidebar.w}px vs ${remPx}px, container x=${restored.container.x},`
+      + ` labelHidden=${restored.toggle.labelHidden}`);
 
 // --- 6. and with no sidebar, nothing is offset -------------------------------
 // the `causeway.no.header` / error-page path: the <aside> is not rendered, so the `~` rule does not

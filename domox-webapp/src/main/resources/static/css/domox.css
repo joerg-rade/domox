@@ -247,6 +247,9 @@ td[class*="ContextSentence"] mark {
        the container simply fills the space that is left.
      * the sidebar's id is #domoxSidebar, deliberately NOT the viewer's own
        #sidebar-wrapper / #wrapper (Causeway's slide-out action-prompt panel).
+     * the brand row also carries the collapse / expand toggle (rule 2c) — a <label> wrapping a
+       checkbox, so its state is in the markup and the collapsed rail (rule 6) is styled from
+       `:has(input:checked)`, with no script involved.
 
    Every menu inside the sidebar is Causeway's own ServiceActionsPanel — the same
    component the viewer's own header used — so it arrives as
@@ -286,10 +289,13 @@ td[class*="ContextSentence"] mark {
     width: auto;
 }
 
-/* 2a. The brand / logo, at the top of the sidebar.  Bootstrap's .navbar-brand is kept on the <a>
-       (so the brand's own styling still applies); it is only made to fill the sidebar's width. */
+/* 2a. The brand / logo, at the top of the sidebar, with the collapse/expand toggle at its far end.
+       Bootstrap's .navbar-brand is kept on the <a> (so the brand's own styling still applies); it is
+       only made to fill the row and the toggle is pushed right by `margin-left: auto`. */
 .domox-sidebar-brand {
     flex: 0 0 auto;
+    display: flex;
+    align-items: center;
     padding: .75rem 1rem;
     border-bottom: 1px solid rgba(255, 255, 255, .25);
 }
@@ -297,6 +303,7 @@ td[class*="ContextSentence"] mark {
     display: flex;
     align-items: center;
     gap: .5rem;
+    min-width: 0;
     margin: 0;
     padding: 0;
     color: #ffffff;
@@ -327,6 +334,42 @@ td[class*="ContextSentence"] mark {
 }
 .domox-sidebar-user {
     margin-top: auto;
+}
+
+/* 2c. The collapse / expand toggle, at the far end of the brand row.  It is a <label> wrapping a
+       visually-hidden checkbox (rule 6 reads the checkbox's `:checked`), so it is operable with a
+       mouse AND a keyboard with no script at all.  `margin-left: auto` is what pushes it to the right
+       of the row; the <i> is the FontAwesome glyph (`fa-angles-left` / `fa-angles-right`, flipped in
+       the collapsed state — see rule 6). */
+.domox-sidebar-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 2rem;
+    height: 2rem;
+    margin-left: auto;
+    border-radius: .25rem;
+    color: #dfe9f5;
+    cursor: pointer;
+}
+.domox-sidebar-toggle:hover,
+.domox-sidebar-toggle:focus-within {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, .12);
+}
+/* the checkbox itself is the state holder, not a control to be seen: keep it focusable (so Tab reaches
+   it and :focus-within above shows where the focus is) but out of the layout */
+.domox-sidebar-toggle-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
 }
 
 /* 3. The primary menu, laid out vertically. */
@@ -446,5 +489,79 @@ td[class*="ContextSentence"] mark {
 .domox-sidebar-nav li:has(> ul.top-menu-Typed-Dependencies) > .nav-link::before { content: "\f6ff"; }  /* fa-network-wired */
 .domox-sidebar-nav li:has(> ul.top-menu-Candidates) > .nav-link::before { content: "\f0ae"; }  /* fa-list-check */
 .domox-sidebar-nav li:has(> ul.top-menu-Prototyping) > .nav-link::before { content: "\f7d9"; }  /* fa-screwdriver-wrench */
+
+/* ---------------------------------------------------------------------------
+   6. The COLLAPSED (icon-only) state — what the toggle in the brand row (rule 2c) switches.
+
+   The state lives in the markup, not in a script: the toggle is a <label> wrapping a checkbox
+   (DomoxHeaderPanel.html), so `:has(input:checked)` IS the collapsed state and every rule below is
+   keyed on it.  That is why this webapp needs no JavaScript for the feature at all — and it is what
+   scripts/verify-sidebar-render.sh drives, by ticking the checkbox and re-measuring, i.e. exactly
+   what a user's click does.
+
+   `:has()` is already load-bearing in this file (rule 5), so there is no new browser requirement.
+   The two widths are kept in step deliberately: the sidebar's own width and the `~ #container`
+   offset must change together or the page overlaps the rail — and the offset rule is still the SAME
+   `~` sibling rule, re-stated for the collapsed case rather than duplicated somewhere else.
+
+   In the collapsed rail the labels are hidden and the glyphs centred; the brand name cannot fit a
+   4rem rail, so the brand link steps aside and the toggle becomes the whole top row.  The user menu
+   keeps its avatar (it is the one icon there).
+   --------------------------------------------------------------------------- */
+.domox-sidebar:has(input:checked) {
+    width: 4rem;
+}
+.domox-sidebar:has(input:checked) ~ #container {
+    margin-left: 4rem;
+}
+
+/* the brand name cannot fit the rail: hide the link, so the toggle fills the row on its own */
+.domox-sidebar:has(input:checked) .domox-sidebar-brand .navbar-brand {
+    display: none;
+}
+
+/* label-only blocks have nothing to show at icon width */
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .list-section-label,
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .list-separator {
+    display: none;
+}
+
+/* every menu row becomes a centred glyph: the label span goes, the icon loses its right-hand gap,
+   and the row's own padding gives way to `text-align` so the glyph sits in the middle of the rail */
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link {
+    padding-left: 0;
+    padding-right: 0;
+    text-align: center;
+}
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link > span,
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link > .userName {
+    display: none;
+}
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link::before {
+    margin-right: 0;
+}
+/* the dropdown caret would sit on its own line in a centred rail */
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .dropdown-toggle::after {
+    display: none;
+}
+/* the avatar is the user menu's icon — keep it, and drop the gap that used to separate it from the
+   name (which is hidden above) */
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .avatar {
+    margin-right: 0;
+}
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .dropdown-toggle > i,
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .dropdown-toggle > .fa {
+    margin-right: 0;
+}
+
+/* the toggle's glyph points the way the click will take the sidebar: `angles-right` when collapsed,
+   i.e. "expand".  FontAwesome 7 does NOT put a `content` on `.fa-angles-left` — it declares
+   `--fa: "\f100"` on that class and resolves it in one shared
+   `:is(.fa,…)::before { content: var(--fa)/"" }` rule — so overriding `content` here (rather than
+   `--fa`) is what flips the glyph, and it wins on specificity (this selector's two classes plus the
+   `:has()` argument outrank the shared `:is()` rule's single class) rather than on stylesheet order. */
+.domox-sidebar:has(input:checked) .domox-sidebar-toggle i::before {
+    content: "\f101";   /* fa-angles-right */
+}
 
 

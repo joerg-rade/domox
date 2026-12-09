@@ -145,6 +145,12 @@ cat >> "$DIR/fixture.html" <<'HTML'
     rule for `top-menu-Other` instead, a slug the app emits only when an action is left unassigned to a
     menu — dead in DoMoX, where every action is assigned — so the Prototyping row had no icon at all.
 
+  * the collapse / expand toggle in the brand row is a <label> + checkbox copy of the panel's, because
+    the collapsed (icon-only) rail is asserted by TICKING that checkbox and re-measuring — i.e. by the
+    same DOM change a user's click makes.  The state is pure markup + CSS (`:has(input:checked)`, rule 6
+    of domox.css), so nothing here needs a script: if it were script-driven, this offline fixture could
+    not drive it at all.
+
   Deliberately NOT included: the viewer's own bootstrap-overrides-all-v2.css (its one relevant rule
   is `#container { padding: 0 }`, which cannot move an x position) and its simple-sidebar.css
   (`body { overflow-x: hidden }` would MASK the overflow this check exists to catch — the container's
@@ -153,6 +159,11 @@ cat >> "$DIR/fixture.html" <<'HTML'
 <aside class="domox-sidebar" id="domoxSidebar">
   <div class="domox-sidebar-brand">
     <a class="navbar-brand" href="#">DoMoX</a>
+    <label class="domox-sidebar-toggle" title="Collapse or expand the sidebar">
+      <input type="checkbox" class="domox-sidebar-toggle-input"
+        aria-label="Collapse or expand the sidebar" />
+      <i class="fa fa-fw fa-angles-left" aria-hidden="true"></i>
+    </label>
   </div>
 
   <nav class="domox-sidebar-nav-wrap" role="navigation">

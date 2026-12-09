@@ -217,4 +217,35 @@ class DomoxHeaderPanelTest {
                 .contains("sven");
     }
 
+    @Test
+    void theBrandRowCarriesTheCollapseToggle() {
+        final String sidebar = sidebarOf(render().getLastResponse().getDocument());
+
+        final int brand = sidebar.indexOf("domox-sidebar-brand");
+        final int toggle = sidebar.indexOf("domox-sidebar-toggle");
+        final int primary = nthIndexOf(sidebar, "domox-sidebar-nav-wrap", 1);
+
+        assertThat(toggle).as("the collapse/expand toggle sits in the brand row")
+                .isGreaterThan(brand);
+        assertThat(toggle).as("and before the menu blocks — it is part of the brand row, not a menu row")
+                .isLessThan(primary);
+
+        // The mechanism, not the styling: a <label> WRAPPING the checkbox.  That nesting is what makes a
+        // click on the glyph tick the box, and it is why this webapp needs no JavaScript for the feature —
+        // a `for=`/`id=` pair, or a <button>, would put the state somewhere the stylesheet's
+        // `:has(input:checked)` (rule 6 of domox.css) could not read it from.
+        final String brandRow = sidebar.substring(brand, primary);
+        final int label = brandRow.indexOf("<label");
+        final int input = brandRow.indexOf("domox-sidebar-toggle-input");
+        final int closeLabel = brandRow.indexOf("</label>");
+
+        assertThat(label).as("the toggle is a <label>").isGreaterThanOrEqualTo(0);
+        assertThat(input).as("wrapping a checkbox").isGreaterThan(label);
+        assertThat(closeLabel).as("with the checkbox INSIDE it — that nesting is the whole mechanism")
+                .isGreaterThan(input);
+
+        assertThat(brandRow).as("and it points the way the first click will take the sidebar")
+                .contains("fa-angles-left");
+    }
+
 }

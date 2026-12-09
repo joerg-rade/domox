@@ -19,6 +19,13 @@
     2. The sidebar's id is #domoxSidebar, NOT the viewer's own #sidebar-wrapper / #wrapper, which
        belong to Causeway's slide-out action-prompt panel (ActionPromptSidebar).
 
+    3. The collapse / expand toggle in the brand row is a CHECKBOX + <label> pair, not a scripted
+       button, and it carries no wicket:id — the collapsed state is read by `:has(:checked)` in
+       static/css/domox.css (rule 6).  That is deliberate: this webapp ships no custom JavaScript at
+       all (Causeway's viewer has a `css` setting but no `js` one), and the toggle is a pure layout
+       switch, so the state belongs in the markup and the styling in the stylesheet, where
+       scripts/verify-sidebar-render.sh can drive it offline like a user would.
+
     Every menu bar is built in Java, through the SERVICE_ACTIONS component factory (see
     DomoxHeaderPanel#addServiceActionMenuBars), so the <ul> placeholders below carry no items here.
 -->
@@ -30,12 +37,17 @@
 		     ONE root; the page container is offset from it by a sibling rule in static/css/domox.css. -->
 		<aside class="domox-sidebar" wicket:id="domoxSidebar">
 
-			<!-- 1. the brand / logo, at the top -->
+			<!-- 1. the brand / logo, at the top — with the collapse/expand toggle at its far end -->
 			<div class="domox-sidebar-brand">
 				<a class="navbar-brand" wicket:id="applicationName">
 					<span wicket:id="brandText"></span>
 					<img class="navbar-brand-logo" alt="Brand" wicket:id="brandLogo" />
 				</a>
+				<label class="domox-sidebar-toggle" title="Collapse or expand the sidebar">
+					<input type="checkbox" class="domox-sidebar-toggle-input"
+						aria-label="Collapse or expand the sidebar" />
+					<i class="fa fa-fw fa-angles-left" aria-hidden="true"></i>
+				</label>
 			</div>
 
 			<!-- 2. the primary (application) menu -->

@@ -264,6 +264,20 @@ navbar any more**; the sidebar is the page's only chrome, on every page. That bu
   container's right edge rather than looking for a scrollbar.
 - **Ids must avoid the viewer's own `#sidebar-wrapper` / `#wrapper`** — those belong to Causeway's
   slide-out action-prompt panel (`ActionPromptSidebar`). The sidebar is `#domoxSidebar`.
+- **The brand row carries a collapse / expand toggle, and the collapsed state is pure CSS.** The
+  toggle is a `<label class="domox-sidebar-toggle">` wrapping a visually-hidden
+  `<input type="checkbox" class="domox-sidebar-toggle-input">` and the FontAwesome glyph
+  (`fa-angles-left`, flipped to `fa-angles-right` when collapsed) — inside `.domox-sidebar-brand`, after
+  the `applicationName` anchor. **There is no JavaScript**: `domox-webapp` ships no custom JS (Causeway
+  has a `css` setting and no `js` one), so the state is the checkbox and the styling is read by
+  `.domox-sidebar:has(input:checked)` in `domox.css` rule 6. The label is what makes the hidden checkbox
+  clickable, and keeping it focusable is what makes it keyboard-operable; `.domox-sidebar-brand` is
+  `display: flex`, so `margin-left: auto` on the label is what puts it at the row's far end. Two rules
+  change together or the page overlaps the rail: the `<aside>`'s own `width: 4rem` and the
+  `.domox-sidebar:has(input:checked) ~ #container { margin-left: 4rem }` offset — the same `~` sibling
+  rule re-stated, not a second mechanism. **The collapsed state does not survive navigation** (no script
+  means no storage): every page load starts expanded. Persisting it would take a session-scoped Wicket
+  model, not more CSS.
 - **`causeway.no.header`** hides the whole panel (`onConfigure`, exactly as the viewer's `HeaderPanel`
   does), so the sidebar *and* its offset disappear together. On the **error page** the panel is still
   rendered but the sidebar container is `setVisible(false)` — that is why the offset rule is scoped
@@ -295,7 +309,11 @@ from). Note the registry field must be `transient`: Wicket serializes the sessio
 DOM shape with the real `domox.css` + Bootstrap (CSS *and* JS bundle) in headless Chromium and asserts
 the geometry, that the brand and all three menus are stacked inside the single `<aside>` (and that no
 top navbar is left), the container offset, that the sub-menu expands in place, and that the offset
-vanishes with the sidebar. **That probe renders a HAND-COPIED fixture, so a second copy of the markup
+vanishes with the sidebar. It also drives the **collapse toggle** end to end — ticking the checkbox and
+re-measuring, which is exactly what a user's click does — asserting the toggle's placement at the brand
+row's far right, the expanded state, the rail (4rem, `#container` offset following it, labels hidden, no
+overflow, the glyph flipped to `f101`, every menu glyph still drawn) and the restore on a second tick.
+**That probe renders a HAND-COPIED fixture, so a second copy of the markup
 exists and can drift** — it did (2026-12: the fixture carried `primary`/`secondary` on two menu `<ul>`s the
 panel never emits), and nothing noticed, because the probe only checks geometry. `scripts/check-sidebar-fixture.sh`
 (a `check.sh` step and a CI step) closes that: it extracts the ordered `domox-*` class tokens of the panel's
@@ -303,6 +321,8 @@ real `<aside class="domox-sidebar">` and of the fixture's and fails on an added,
 project-namespaced class — deliberately ignoring the non-project markup (`nav-item`, `dropdown-menu`, …) the
 fixture needs to be renderable. `DomoxHeaderPanelFactoryTest` pins the `APPLIES_EXCLUSIVELY` rule as a pure
 function; `DomoxHeaderPanelTest` pins which menu bar lands where — and that the whole header is one
-sidebar. Both are container-free and run in `check.sh`.
+sidebar, with the brand row carrying the collapse toggle (a `<label>` wrapping the checkbox — the
+nesting *is* the mechanism, since it is what makes `:has(input:checked)` reach the `<aside>`). Both are
+container-free and run in `check.sh`.
 
 
