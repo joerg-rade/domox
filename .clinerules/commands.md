@@ -32,8 +32,8 @@ level; the top level keeps only the pointer that says when to open it. Adding a 
 edits: the file under `memory-bank/workflows/`, and one line here.
 
 - **A word in these docs you are not sure of** (`slug`, `no-op`, `normalization`, `prose`, `guardrail`,
-  `fixture`, `drift`, …) → `.clinerules/memory-bank/technical/GLOSSARY.md` — one line per term, plus how
-  to read this file's conventions (`→`, `§N`, a claim in the bullet's first bold words).
+  `fixture`, `drift`, …) → `.clinerules/memory-bank/technical/GLOSSARY.md` — one table row per term
+  (A–Z), plus how to read this file's conventions (`→`, `§N`, a claim in the bullet's first bold words).
 - **A retro's numbers, or this session's own tool economy** → `python3 scripts/retro-tool-economy.py`
   (`--list` for the sessions on disk, `--session <id>`, `--top N`, `--json`). It measures the stored
   transcript — whole-vs-ranged reads per file, the tool-call mix, queries run 3+ times, cap-hits, shell
@@ -218,7 +218,7 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   for "is the sidebar/offset right?" prefer it over reasoning about the CSS. Its fixture is a hand copy of
   the panel's `<aside>`, so `scripts/check-sidebar-fixture.sh` compares the two (`domox-*` class tokens,
   **and** the menu slugs the fixture carries against the `top-menu-<Slug>` rules in `domox.css` — a rule
-  keyed on a slug the app never emits is a dead rule that styles nothing; see the `slug` entry in
+  keyed on a slug the app never emits is a dead rule that styles nothing; see the `slug` row in
   `memory-bank/technical/GLOSSARY.md`).
 
 - **Overriding a config value for a verification boot** → a **non-empty** `--key=value` works; an

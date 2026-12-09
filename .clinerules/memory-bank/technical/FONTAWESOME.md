@@ -44,7 +44,7 @@ the chain is worth having in one place — it cost a session ~90 reads of the Ca
 
 The slug **set** is asserted against the stylesheet by `scripts/check-sidebar-fixture.sh` (a rule keyed on
 a slug no row carries is a *dead rule* — that is how `top-menu-Other` hid), and each row's rendered glyph
-by `scripts/verify-sidebar-render.sh`. See the `slug` entry in `GLOSSARY.md`.
+by `scripts/verify-sidebar-render.sh`. See the `slug` row in `GLOSSARY.md`.
 
 ## Why `--verify` exists
 
