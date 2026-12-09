@@ -292,20 +292,22 @@ markup the panel already carries. One trap: `container.add(bar)` must be given t
 markup is being rendered** for that id, because Wicket resolves a child id against it — the two are not
 interchangeable.
 
-**A `position: absolute` dropdown is clipped by the sidebar's own `overflow-y: auto`.** In the
-full-width sidebar the menu is made to expand **in place** (`.domox-sidebar-nav .dropdown-menu
-{ position: static !important; transform: none !important; inset: auto !important }`). The
-`!important`s are required because Bootstrap's dropdown JS (Popper) writes
-`position`/`transform`/`inset` as **inline styles**, which no stylesheet rule can beat. In the
-**collapsed rail** (4rem) that in-place menu is unusable — every label wraps into a narrow column — so
-rule **6a** instead makes it `position: fixed` (`top`/`bottom: auto`, so its *static position* hangs it
-off its own row; `left: 4rem` = the rail's width; `width: max-content` + a `min-width`, bounded by
-`max-width`/`max-height`). `fixed` is the only way out of the sidebar: `absolute` is still clipped by
-the `overflow`, `fixed` is viewport-anchored — which holds only while no ancestor between the menu and
-the viewport carries a `transform`/`filter`/`contain`, the precondition the probe asserts. Two honest
-limits, both pinned by the probe rather than hidden: a `fixed` box's static position is resolved once,
-so the popup does **not** follow its row when the *sidebar* scrolls, and a menu opened near the
-viewport's foot grows downward and can reach past it (`max-height` + `overflow-y` keep it scrollable).
+**A `position: absolute` dropdown is clipped by the sidebar's own `overflow-y: auto`.** So the sub-menu
+is forced **out of the sidebar** with `position: fixed` (`.domox-sidebar-nav .dropdown-menu`) — a
+readable popup over the page in **both** sidebar states, wide *or* collapsed, never an in-place list
+squeezed into the sidebar's width. The `!important`s are required because Bootstrap's dropdown JS
+(Popper) writes `position`/`transform`/`inset` as **inline styles**, which no stylesheet rule can beat.
+`fixed` is the only way out of the sidebar: `absolute` is still clipped by the `overflow`, `fixed` is
+viewport-anchored — which holds only while no ancestor between the menu and the viewport carries a
+`transform`/`filter`/`contain`, the precondition the probe asserts. The popup hangs off its own row via
+`top`/`bottom: auto` (its *static position*), and its `left` reads the sidebar's **current** width from
+the `--domox-sidebar-w` custom property (`15rem` normally, `4rem` in the rail — rule 6 overrides it), so
+the popup's left edge tracks the sidebar's right edge without a second hard-coded number;
+`width: max-content` + a `min-width` keeps the labels on one line, bounded by `max-width`/`max-height`.
+Two honest limits, both pinned by the probe rather than hidden: a `fixed` box's static position is
+resolved once, so the popup does **not** follow its row when the *sidebar* scrolls, and a menu opened
+near the viewport's foot grows downward and can reach past it (`max-height` + `overflow-y` keep it
+scrollable).
 
 **Testing it without a Causeway session.** `DomoxHeaderPanel extends PanelAbstract<String,
 Model<String>>` and calls the *virtual* `getHeaderModel()` in `onInitialize()`, so a `WicketTester` test
@@ -318,9 +320,9 @@ from). Note the registry field must be `transient`: Wicket serializes the sessio
 **Guardrails.** `scripts/verify-sidebar-render.sh` (a `check.sh` step and a CI step) renders the real
 DOM shape with the real `domox.css` + Bootstrap (CSS *and* JS bundle) in headless Chromium and asserts
 the geometry, that the brand and all three menus are stacked inside the single `<aside>` (and that no
-top navbar is left), the container offset, that the sub-menu **expands in place when the sidebar is
-full-width and becomes a readable `position: fixed` popup over the page when it is collapsed** (wide
-enough for one-line labels, flush to the rail's edge, hanging off its own row, on-screen), and that the
+top navbar is left), the container offset, that the sub-menu **pops out as a readable `position: fixed`
+popup over the page in BOTH sidebar states — wide and collapsed** (wide enough for one-line labels,
+flush to the sidebar's/rail's edge, hanging off its own row, on-screen), and that the
 offset
 vanishes with the sidebar. It also drives the **collapse toggle** end to end — ticking the checkbox and
 re-measuring, which is exactly what a user's click does — asserting the toggle's placement at the brand

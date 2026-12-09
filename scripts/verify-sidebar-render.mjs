@@ -8,9 +8,9 @@
  *   * a `~` sibling selector that is not actually a sibling (the header placeholder must be a
  *     <body> child placed BEFORE #container — see PageAbstract.html);
  *   * `.container-fluid { width: 100% }` overflowing the body once a left margin appears;
- *   * a Bootstrap dropdown clipped by the very `overflow-y` the sidebar needs — so in the full-width
- *     sidebar it is made static (expands in place) and in the collapsed rail it is made `fixed` (a
- *     readable popup over the page, not a 4rem column of wrapped labels).
+ *   * a Bootstrap dropdown clipped by the very `overflow-y` the sidebar needs — so the sub-menu is
+ *     forced OUT of the sidebar with `position: fixed`, a readable popup over the page, in BOTH
+ *     sidebar states (wide or collapsed), never an in-place list squeezed into the sidebar's width.
  *
  * All three are measured here rather than reasoned about.  `overflow-x: hidden` on `body` (from the
  * viewer's simple-sidebar.css) would HIDE the second one, so the container's right edge is asserted
@@ -154,7 +154,7 @@ const MEASURE = `(() => {
             return out; })()
     }) : null,
     // the row the first sub-menu hangs off: the popup's own STATIC position comes from this box, so
-    // the popup has to track it (in the collapsed rail it hangs off the row's bottom edge)
+    // the popup has to track it (in BOTH sidebar states it hangs off the row's bottom edge)
     firstRow: (() => { const li = document.querySelector('.domox-sidebar-nav > li');
         const a = li && li.querySelector(':scope > .nav-link');
         return a ? box(a) : null; })(),
@@ -260,9 +260,12 @@ check('#container does not overflow the viewport',
     page.container.right <= page.innerWidth + 1 && page.docScrollWidth <= page.innerWidth + 1,
     `right=${page.container.right} scrollWidth=${page.docScrollWidth} viewport=${page.innerWidth}`);
 
-// --- 5. the sub-menu expands in place (full-width sidebar) -------------------
-// opened through the REAL Bootstrap bundle, so the inline styles Popper writes are on the element
-// exactly as they are on the page — a stylesheet rule cannot beat those without !important
+// --- 5. the sub-menu POPS OUT over the page (full-width sidebar) -------------
+// The menu is forced out of the sidebar with `position: fixed` (rule 4) in BOTH sidebar states: an
+// in-place list inside this `overflow-y: auto` sidebar is clipped and squeezed into the sidebar's own
+// width, so a long sub-menu would be unreadable.  Opened through the REAL Bootstrap bundle, so the
+// inline styles Popper writes are on the element exactly as they are on the page — a stylesheet rule
+// cannot beat those without !important.
 await evaluate(`document.querySelector('.domox-sidebar-nav .dropdown-toggle').click()`);
 await sleep(400);
 const opened = await measure();
@@ -271,14 +274,28 @@ check('the sub-menu opens',
     !!opened.menu && opened.menu.h > 0,
     opened.menu ? `display=${opened.menu.display} h=${opened.menu.h}px` : 'not in the DOM');
 if (opened.menu) {
-    check('in the full-width sidebar the sub-menu expands in place rather than floating',
-        opened.menu.position === 'static' && opened.menu.transform === 'none',
+    check('the full-width sidebar\'s sub-menu POPS OUT too — a fixed popup, not an in-place list',
+        opened.menu.position === 'fixed' && opened.menu.transform === 'none',
         `position=${opened.menu.position} transform=${opened.menu.transform}`
         + ` inline-position=${opened.menu.inlinePosition}`);
-    check('the sub-menu stays inside the sidebar (a floating one would be clipped)',
-        opened.menu.x >= opened.sidebar.x && opened.menu.right <= opened.sidebar.right,
-        `menu ${opened.menu.x}..${opened.menu.right} vs sidebar`
-        + ` ${opened.sidebar.x}..${opened.sidebar.right}`);
+    check('the popup starts at the sidebar\'s edge and grows over the page beside it',
+        Math.abs(opened.menu.x - opened.sidebar.right) <= 1
+          && opened.menu.right > opened.sidebar.right,
+        `popup ${opened.menu.x}..${opened.menu.right} vs sidebar right edge ${opened.sidebar.right}`);
+    check('the popup is wide enough to be readable',
+        opened.menu.w >= Math.round(12 * page.rootPx),
+        `${opened.menu.w}px wide vs min-width 12rem=${Math.round(12 * page.rootPx)}px`);
+    check('nothing between the popup and the viewport re-anchors a fixed box',
+        opened.menu.fixedBlockers.length === 0,
+        opened.menu.fixedBlockers.length ? opened.menu.fixedBlockers.join('; ')
+                                         : 'no transform/filter/contain on any ancestor');
+    check('the popup hangs off its own row and stays inside the viewport',
+        !!opened.firstRow && Math.abs(opened.menu.y - opened.firstRow.bottom) <= 1
+          && opened.menu.right <= opened.innerWidth + 1
+          && opened.menu.bottom <= opened.innerHeight + 1,
+        `popup y=${opened.menu.y} vs row bottom=${opened.firstRow && opened.firstRow.bottom};`
+          + ` right=${opened.menu.right} bottom=${opened.menu.bottom}`
+          + ` vs viewport ${opened.innerWidth}x${opened.innerHeight}`);
 }
 
 // --- 5b. a Font Awesome icon on each tagged menu row -------------------------
@@ -389,19 +406,20 @@ check('the collapsed rail still draws each menu glyph',
         && /Font Awesome 7 Free/.test(r.family) && r.weight === '900'),
     railTagged.map(r => `${r.slug}=${r.content}`).join(' | '));
 
-// --- 5d. in the rail, the sub-menu is a POPUP, not an in-place list ---------------------------
-// The user-visible failure this replaces: inside a 4rem rail an in-place sub-menu wraps every label
-// into a narrow column, so the list becomes an unreadable stack of broken lines.  Rule 6a therefore
-// makes the rail's sub-menu LEAVE the sidebar and float over the page.  Re-open the sub-menu first —
-// ticking the toggle above closed it again through Bootstrap's own outside-click handling, which is
-// what a user's click does too — and then measure it as the user sees it.
+// --- 5d. in the rail, the same popup — its `left` now reads the rail's width -------------------
+// The popup is identical in both sidebar states (rule 4); what changes is only its `left` edge, which
+// reads the sidebar's CURRENT width (rule 6) — so in the rail it must start flush against the 4rem
+// edge.  That pair (rail width, popup `left`) is a kept-in-step pair exactly like rule 6's own width
+// and `~ #container` offset, so it is asserted here.  Re-open the sub-menu first — ticking the toggle
+// above closed it again through Bootstrap's own outside-click handling, which is what a user's click
+// does too — and then measure it as the user sees it.
 await evaluate(`document.querySelector('.domox-sidebar-nav .dropdown-toggle').click()`);
 await sleep(400);
 const popup = await measure();
 console.log('  popup    : ' + JSON.stringify(popup.menu));
 console.log('  first row: ' + JSON.stringify(popup.firstRow));
 
-check('in the rail the sub-menu is a POPUP anchored to the viewport, not an in-place list',
+check('the rail\'s sub-menu is the SAME fixed popup — collapsing does not make it in-place again',
     !!popup.menu && popup.menu.h > 0 && popup.menu.position === 'fixed'
       && popup.menu.transform === 'none',
     popup.menu ? `display=${popup.menu.display} position=${popup.menu.position}`
@@ -420,10 +438,10 @@ if (popup.menu) {
     check('the popup is wide enough to be readable — the rail\'s 4rem is not',
         popup.menu.w >= Math.round(12 * page.rootPx),
         `${popup.menu.w}px wide vs min-width 12rem=${Math.round(12 * page.rootPx)}px`);
-    // readability, measured rather than assumed: the SAME item in the expanded sidebar is known to be
-    // on one line, so an equal height here means the labels are on one line again.  A wrapped label
-    // would be a multiple of the line-height taller.
-    check('the popup\'s labels are on ONE line — the same item height as in the expanded sidebar',
+    // readability, measured rather than assumed: the SAME item in the wide sidebar is known to be on
+    // one line, so an equal height here means the labels are on one line again.  A wrapped label would
+    // be a multiple of the line-height taller.
+    check('the popup\'s labels are on ONE line — the same item height as in the wide sidebar',
         !!opened.menu && !!opened.menu.item && !!popup.menu.item
           && popup.menu.item.h === opened.menu.item.h,
         popup.menu.item
@@ -439,7 +457,7 @@ if (popup.menu) {
           + ` vs viewport ${popup.innerWidth}x${popup.innerHeight}`);
 }
 
-// …and a sidebar scroll does NOT drag it.  This is the documented trade-off of rule 6a, not a bug:
+// …and a sidebar scroll does NOT drag it.  This is the documented trade-off of rule 4, not a bug:
 // the fixed box's static position is resolved once, at layout, so the row moves and the popup stays
 // put over the page.  Asserting it pins the behaviour so a future change cannot quietly invert it
 // (and so the limitation is recorded where the geometry is measured, not only in a comment).  The

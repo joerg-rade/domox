@@ -255,22 +255,27 @@ td[class*="ContextSentence"] mark {
    component the viewer's own header used — so it arrives as
    <li class="nav-item dropdown"> items with a Bootstrap dropdown menu.  Inside a
    fixed, scrolling sidebar an
-   absolutely-positioned dropdown would be clipped by `overflow-y`, so in the full-width sidebar the
-   menu is made static and expands in place, while in the collapsed rail it is made `position: fixed`
-   so it escapes the sidebar and floats over the page (rule 6a).  The inline styles Bootstrap's
-   dropdown JS (Popper) writes are overridden with !important — a stylesheet rule cannot
-   otherwise beat an inline style.
+   absolutely-positioned dropdown would be clipped by `overflow-y`, so the sub-menu is made
+   `position: fixed` (rule 4) and floats over the page as a readable popup in BOTH sidebar states —
+   wide or collapsed — rather than expanding in place.  The inline styles Bootstrap's dropdown JS
+   (Popper) writes are overridden with !important — a stylesheet rule cannot otherwise beat an inline
+   style.
    --------------------------------------------------------------------------- */
 
 /* 1. The sidebar: fixed, full viewport height, flush with the left edge, and a flex column so the
       four stacked blocks can be spaced from one place (and so the user menu can be pushed to the
       bottom — see rule 2b). */
 .domox-sidebar {
+    /* the sidebar's CURRENT width, declared once and read by the sub-menu popup's `left` (rule 4), so
+       the popup's left edge tracks the sidebar's right edge in BOTH states without a second hard-coded
+       number.  The collapsed rail overrides it (rule 6).  The `~ #container` offsets (rules 2 and 6)
+       are SIBLING rules and cannot inherit a property from here, so they still restate their width. */
+    --domox-sidebar-w: 15rem;
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    width: 15rem;
+    width: var(--domox-sidebar-w);
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -391,20 +396,62 @@ td[class*="ContextSentence"] mark {
     background-color: rgba(255, 255, 255, .12);
 }
 
-/* 4. the sub-menu expands in place instead of floating over the content — right for the full-width
-      sidebar.  In the collapsed rail this rule is overridden by rule 6a (a fixed popup), because an
-      in-place menu in a 4rem rail wraps every label into an unreadable column. */
+/* 4. The sub-menu POPS OUT of the sidebar and floats over the page as a readable popup — in BOTH
+      sidebar states, wide or collapsed.  A Bootstrap dropdown is `position: absolute` by default, and
+      inside this fixed, `overflow-y: auto` sidebar such a box is both CLIPPED and squeezed into the
+      sidebar's own width, so the menu is forced out with `position: fixed`.  `fixed` is the only way
+      out: an absolutely-positioned box is still positioned against (and clipped by) the sidebar's
+      `overflow`, while a fixed one is positioned against the viewport — which holds only while no
+      ancestor between the menu and the viewport carries a `transform`/`filter`/`contain` (the probe
+      asserts that precondition, because one added later would silently re-anchor AND re-clip the popup).
+
+      `top: auto` is load-bearing, not a leftover.  For a fixed box with both vertical offsets `auto`
+      the used top is the box's STATIC position — the place it would have occupied in the sidebar's
+      flow, i.e. immediately below the row that was clicked.  That is what hangs each popup off its OWN
+      row with no script and no per-row rule.
+
+      `left: var(--domox-sidebar-w)` is the sidebar's CURRENT width (declared in rule 1, overridden to
+      the rail's 4rem in rule 6), so the popup starts flush against the sidebar's right edge and grows
+      over the page in either state.  That (sidebar width, this offset) pair is the same kind of
+      kept-in-step pair as rule 6's own width and `~ #container` offset, and the render check asserts
+      `menu.x == sidebar.right` in BOTH states so the two cannot drift apart.
+
+      `width: max-content` plus a `min-width` is what makes the labels readable — the width follows the
+      longest item instead of the sidebar — while `max-width`/`max-height` keep a long menu inside the
+      viewport and scroll it if it still does not fit.  The offsets are `!important` because Bootstrap's
+      dropdown JS (Popper) writes inline `top`/`left`/`transform` on the menu, which no stylesheet rule
+      can otherwise beat.
+
+      The popup keeps the sidebar's own blue so it reads as the same surface; the border, the right-hand
+      radius and the shadow are what separate it from the page it floats over.
+
+      ONE trade-off, because it is inherent to doing this in CSS at all: a fixed box's static position
+      is resolved once, at layout, so the popup does NOT follow its row when the SIDEBAR itself is
+      scrolled (the row moves, the popup stays put over the page).  Making it follow needs either script
+      — which this sidebar deliberately has none of — or `position: absolute` inside the scroll
+      container, which is exactly the clipped case this rule exists to escape.  The same constraint means
+      a menu opened from a row near the viewport's foot grows downward and can reach past it; `max-height`
+      + `overflow-y` keep it scrollable rather than lost, but CSS cannot flip it upward without knowing
+      the row's offset.  The render check pins both behaviours so neither drifts silently. */
 .domox-sidebar-nav .dropdown-menu {
-    position: static !important;
+    position: fixed !important;
+    top: auto !important;
+    left: var(--domox-sidebar-w) !important;
+    right: auto !important;
+    bottom: auto !important;
     transform: none !important;
-    inset: auto !important;
-    float: none;
+    width: max-content;
+    min-width: 12rem;
+    max-width: calc(100vw - var(--domox-sidebar-w) - 1rem);
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
     margin: 0;
-    padding: 0 0 0 .75rem;
-    border: 0;
-    border-radius: 0;
-    background-color: transparent;
-    box-shadow: none;
+    padding: .35rem 0;
+    border: 1px solid rgba(255, 255, 255, .25);
+    border-left: 0;
+    border-radius: 0 .375rem .375rem 0;
+    background-color: #004182;   /* the sidebar's own blueprint blue */
+    box-shadow: .25rem .25rem .75rem rgba(0, 0, 0, .35);
 }
 .domox-sidebar-nav .dropdown-menu .dropdown-item {
     padding: .35rem 1rem;
@@ -512,7 +559,9 @@ td[class*="ContextSentence"] mark {
    keeps its avatar (it is the one icon there).
    --------------------------------------------------------------------------- */
 .domox-sidebar:has(input:checked) {
-    width: 4rem;
+    /* the rail's width, and the value the popup's `left` reads (rule 4) */
+    --domox-sidebar-w: 4rem;
+    width: var(--domox-sidebar-w);
 }
 .domox-sidebar:has(input:checked) ~ #container {
     margin-left: 4rem;
@@ -567,62 +616,7 @@ td[class*="ContextSentence"] mark {
     content: "\f101";   /* fa-angles-right */
 }
 
-/* 6a. In the rail a sub-menu cannot expand in place.  Rule 4's in-place expansion is right for the
-       full-width sidebar and wrong here: the row is 4rem wide, so every label wraps into a narrow
-       column and the list becomes an unreadable stack of broken lines.  The menu has to LEAVE the
-       sidebar — and `position: fixed` is the only way out of it, because an absolutely-positioned box
-       is still positioned against (and clipped by) the sidebar's own `overflow`, while a fixed one is
-       positioned against the viewport.  Nothing between the menu and the viewport carries a
-       `transform`/`filter`/`contain`, which is what keeps that true (scripts/verify-sidebar-render.sh
-       asserts the precondition as well as the geometry, because a `transform` added to an ancestor
-       later would silently re-anchor AND re-clip the popup).
-
-       `top: auto` is load-bearing, not a leftover.  For a fixed box with both vertical offsets `auto`
-       the used top is the box's STATIC position — the place it would have occupied in the sidebar's
-       flow, i.e. immediately below the row that was clicked.  That is what hangs each popup off its
-       OWN row with no script and no per-row rule, and it is also why the popup stays with its row
-       when the sidebar scrolls.  `left: 4rem` is the rail's width, so the popup starts flush against
-       the rail's right edge and grows over the page; the pair (rail width, this offset) is the same
-       kind of kept-in-step pair as rule 6's own width and `~ #container` offset, and the render check
-       asserts `menu.x == sidebar.right` so the two cannot drift apart.
-
-       `width: max-content` plus a `min-width` is what makes the labels readable again — the width
-       follows the longest item instead of the rail — while `max-width`/`max-height` keep a long menu
-       inside the viewport and scroll it if it still does not fit.  The offsets are `!important`
-       because Bootstrap's dropdown JS (Popper) writes inline `top`/`left`/`transform` on the menu,
-       exactly as rule 4 needs them for `position: static`.
-
-       The popup keeps the rail's own blue so it reads as the same surface as the sidebar; the border,
-       the right-hand radius and the shadow are what separate it from the page it floats over.
-
-       ONE trade-off, because it is inherent to doing this in CSS at all: a fixed box's static
-       position is resolved once, at layout, so the popup does NOT follow its row when the SIDEBAR
-       itself is scrolled (the row moves, the popup stays put over the page).  Making it follow needs
-       either script — which this sidebar deliberately has none of — or `position: absolute` inside
-       the scroll container, which is exactly the clipped case this rule exists to escape.  The same
-       constraint means a menu opened from a row near the viewport's foot grows downward and can
-       reach past it; `max-height` + `overflow-y` keep it scrollable rather than lost, but CSS cannot
-       flip it upward without knowing the row's offset.  The render check pins both behaviours so
-       neither drifts silently. */
-.domox-sidebar:has(input:checked) .domox-sidebar-nav .dropdown-menu {
-    position: fixed !important;
-    top: auto !important;
-    left: 4rem !important;      /* the rail's width — see rule 6 */
-    right: auto !important;
-    bottom: auto !important;
-    transform: none !important;
-    width: max-content;
-    min-width: 12rem;
-    max-width: calc(100vw - 5rem);
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-    margin: 0;
-    padding: .35rem 0;
-    border: 1px solid rgba(255, 255, 255, .25);
-    border-left: 0;
-    border-radius: 0 .375rem .375rem 0;
-    background-color: #004182;   /* the sidebar's own blueprint blue */
-    box-shadow: .25rem .25rem .75rem rgba(0, 0, 0, .35);
-}
+/* the collapsed rail's sub-menu needs no rule of its own any more: the popup (rule 4) is the same in
+   both states, and only its `left` edge moves — because it reads the sidebar's width (rule 6). */
 
 
