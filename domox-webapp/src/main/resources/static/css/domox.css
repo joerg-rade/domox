@@ -501,6 +501,37 @@ td[class*="ContextSentence"] mark {
     bottom: var(--domox-nav-pad-y) !important;
 }
 
+/* 4b. THE PROTOTYPING MENU'S POPUP OPENS UPWARD TOO.  It is the LAST dropdown row of the primary menu
+       — the tallest of the sidebar's blocks — so rule 4's `top: auto` (which hangs a popup off its own
+       row's bottom edge) grows its menu down from a row that already sits well down the page, and the
+       menu's lower lines can land below the viewport's foot.  Rule 4's `overflow-y: auto` does NOT
+       rescue them: a menu whose content FITS `max-height: calc(100vh - 2rem)` has no scrollbar, so
+       there is no way to reach the part that is off screen — and scrolling the SIDEBAR away does not
+       help either, because a fixed box does not follow its row (the trade-off documented on rule 4).
+
+       Rule 4a could name an edge, because the user row is pinned to the sidebar's foot and so its
+       distance from that foot is a constant (`--domox-nav-pad-y`).  THIS row's distance from the foot is
+       NOT a constant: it depends on how many rows the app emits and on how far the sidebar is scrolled.
+       So this rule names no edge.  `transform: translateY(-100%)` shifts the box by its OWN height, and
+       rule 4 has already hung it off the row's bottom edge — so the popup's bottom edge lands exactly ON
+       that edge and the whole menu sits above its row.  That is the same alignment rule 4a gives the
+       user menu, reached without a constant, and it is correct for any number of menu rows.
+
+       This rule MUST come after rule 4 (it overrides that rule's `transform: none`); its selector also
+       carries one class MORE than rule 4's, so it wins on specificity either way.  It applies in BOTH
+       sidebar states, like rules 4 and 4a — the collapsed rail changes only the popup's `left`.
+
+       The limits are rule 4's, mirrored: the position is resolved once, so a sidebar scroll leaves the
+       popup behind rather than dragging it (harmless — it stays fully on screen), and a popup TALLER
+       than the row's own offset from the viewport's top would run off the TOP edge instead, where rule
+       4's `max-height` + `overflow-y` still bound it and scroll it.
+       scripts/verify-sidebar-render.sh pins it: it opens the Prototyping menu and asserts the popup's
+       LAST ITEM is inside the viewport AND its bottom edge is flush with its row's. */
+.domox-sidebar-nav .dropdown-menu.top-menu-Prototyping {
+    top: auto !important;
+    transform: translateY(-100%) !important;
+}
+
 /* the caret sits at the far end of the row, as it does in a vertical menu */
 .domox-sidebar-nav .dropdown-toggle::after {
     float: right;

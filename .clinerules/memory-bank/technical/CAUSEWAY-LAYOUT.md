@@ -317,19 +317,29 @@ viewport-anchored — which holds only while no ancestor between the menu and th
 the `--domox-sidebar-w` custom property (`15rem` normally, `4rem` in the rail — rule 6 overrides it), so
 the popup's left edge tracks the sidebar's right edge without a second hard-coded number;
 `width: max-content` + a `min-width` keeps the labels on one line, bounded by `max-width`/`max-height`.
-**The user menu is the exception, and it opens *upward* (rule 4a).** It is the one row pinned to the
-sidebar's foot (`margin-top: auto`), so `top: auto` would grow its popup down past the viewport and put
-the last lines out of reach. That row's distance from the viewport's foot *is* knowable — the sidebar is
-`top: 0; bottom: 0` with no padding, so the only gap under it is its `<ul>`'s own `padding-bottom` — so
-that gap is declared once as `--domox-nav-pad-y` and read in both places, and
-`.domox-sidebar-user .dropdown-menu { bottom: var(--domox-nav-pad-y) }` lands the popup's bottom edge on
-the row's bottom edge. That rule must sit **after** the generic one: equal specificity, so source order
-is what decides.
-Two honest limits, both pinned by the probe rather than hidden: a `fixed` box's static position is
-resolved once, so the popup does **not** follow its row when the *sidebar* scrolls (harmless for the user
-menu — it stays fully on screen, merely no longer flush with its row), and a menu opened from a row near
-the viewport's foot grows downward and can reach past it (`max-height` + `overflow-y` keep it scrollable)
-— which, for the primary/secondary rows whose offset CSS cannot read, is still the best it can do.
+**Two rows are the exception, and both open *upward* — by two different means (rules 4a and 4b).**
+The user menu (rule 4a) is the one row pinned to the sidebar's foot (`margin-top: auto`), so `top: auto`
+would grow its popup down past the viewport and put the last lines out of reach. That row's distance from
+the viewport's foot *is* knowable — the sidebar is `top: 0; bottom: 0` with no padding, so the only gap
+under it is its `<ul>`'s own `padding-bottom` — so that gap is declared once as `--domox-nav-pad-y` and
+read in both places, and `.domox-sidebar-user .dropdown-menu { bottom: var(--domox-nav-pad-y) }` lands the
+popup's bottom edge on the row's bottom edge; that rule must sit **after** the generic one (equal
+specificity, so source order decides).
+**Prototyping (rule 4b) is the primary menu's *last* row, and its distance from the foot is NOT
+knowable** — it depends on how many rows the app emits and on how far the sidebar is scrolled — so rule 4b
+names no edge at all: it shifts the popup by **its own height** (`transform: translateY(-100%)`), which —
+rule 4 having already hung it off the row's bottom edge — lands that edge exactly on the row's bottom edge.
+Same alignment, no constant, correct for any number of rows. That last row needs it because its popup opens
+down from well inside the page, and a menu whose content *fits* rule 4's `max-height` has **no scrollbar**
+— so `overflow-y: auto` does not save the lines below the fold, and scrolling the sidebar does not either
+(the popup is `fixed`). It carries one class more than rule 4 and must come after it (rule 4's
+`transform: none` is `!important`).
+Three honest limits, all pinned by the probe rather than hidden: a `fixed` box's static position is
+resolved once, so the popup does **not** follow its row when the *sidebar* scrolls (harmless for both
+upward rules — the popup stays fully on screen, merely no longer flush with its row); a menu opened from a
+row near the viewport's foot grows downward and can reach past it (`max-height` + `overflow-y` keep it
+scrollable — *unless* the content fits, which is exactly why the two upward rules exist); and a popup taller
+than its row's offset from the viewport's **top** runs off the top edge instead.
 
 **Testing it without a Causeway session.** `DomoxHeaderPanel extends PanelAbstract<String,
 Model<String>>` and calls the *virtual* `getHeaderModel()` in `onInitialize()`, so a `WicketTester` test
@@ -344,7 +354,9 @@ DOM shape with the real `domox.css` + Bootstrap (CSS *and* JS bundle) in headles
 the geometry, that the brand and all three menus are stacked inside the single `<aside>` (and that no
 top navbar is left), the container offset, that the sub-menu **pops out as a readable `position: fixed`
 popup over the page in BOTH sidebar states — wide and collapsed** (wide enough for one-line labels,
-flush to the sidebar's/rail's edge, hanging off its own row, on-screen), and that the
+flush to the sidebar's/rail's edge, hanging off its own row, on-screen), **that both upward-opening menus
+— the user menu (rule 4a) and the primary menu's last row, Prototyping (rule 4b) — land their bottom edge
+on their own row's and keep their last line inside the viewport**, and that the
 offset
 vanishes with the sidebar. It also drives the **collapse toggle** end to end — ticking the checkbox and
 re-measuring, which is exactly what a user's click does — asserting the toggle's placement at the brand

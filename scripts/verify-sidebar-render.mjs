@@ -172,6 +172,23 @@ const MEASURE = `(() => {
             display: getComputedStyle(m).display,
             items: items.length,
             lastItem: items.length ? box(items[items.length - 1]) : null }); })(),
+    // the PROTOTYPING menu — the LAST dropdown row of the primary menu, and so the second row whose popup
+    // rule re-anchors it (rule 4b: upward, by its own height, since its distance from the viewport's foot
+    // is not a constant CSS can read).  protoRow is the row, so the check can assert the popup's bottom
+    // edge lands ON it; lastItem is the popup's last line, the thing an off-the-fold popup hides.
+    protoRow: (() => { const li = [...document.querySelectorAll('.domox-sidebar-nav > li')]
+        .find(li => li.querySelector(':scope > ul.top-menu-Prototyping'));
+        const a = li && li.querySelector(':scope > .nav-link');
+        return a ? box(a) : null; })(),
+    protoMenu: (() => { const m = document.querySelector('.domox-sidebar-nav .dropdown-menu.top-menu-Prototyping');
+        if (!m) return null;
+        const items = m.querySelectorAll('.dropdown-item');
+        return Object.assign(box(m), {
+            position: getComputedStyle(m).position,
+            display: getComputedStyle(m).display,
+            transform: getComputedStyle(m).transform,
+            items: items.length,
+            lastItem: items.length ? box(items[items.length - 1]) : null }); })(),
     sidebarIsBodyChild: !!aside && aside.parentElement === document.body,
     containerIsBodyChild: !!container && container.parentElement === document.body,
     sidebarPrecedesContainer: precedes(aside, container),
@@ -351,7 +368,52 @@ if (userPopup.userMenu) {
 await evaluate(`document.querySelector('.domox-sidebar-user .dropdown-toggle').click()`);
 await sleep(300);
 
-// --- 5b. a Font Awesome icon on each tagged menu row -------------------------
+// --- 5b. the PROTOTYPING menu's popup opens UPWARDS too -----------------------
+// Prototyping is the LAST dropdown row of the primary menu — the sidebar's tallest block — so rule 4's
+// `top: auto` (which hangs a popup off its own row's bottom edge) grows its menu down from a row that
+// already sits well down the page, and the lower lines can land below the viewport's foot with no
+// scrollbar to reach them (a menu whose content fits rule 4's `max-height` does not scroll).  Rule 4b
+// shifts the popup up by its OWN height instead of naming an edge — this row's distance from the foot is
+// not a constant the stylesheet can know, unlike the user row's — which lands its bottom edge ON the
+// row's bottom edge: the same alignment rule 4a gives the user menu.
+// The fixture cannot reproduce the off-the-fold symptom itself (its viewport is 1200px tall so the user
+// block can sit above the fold — see the .sh header — and this row's popup fits below it either way).
+// What is asserted is the GEOMETRY that fixes it, which is viewport-independent and is exactly what rule
+// 4a is asserted through: the popup's bottom edge flush with its row's, and its last line on screen.
+const protoToggle = `[...document.querySelectorAll('.domox-sidebar-nav > li')]`
+    + `.find(li => li.querySelector(':scope > ul.top-menu-Prototyping')).querySelector(':scope > .nav-link')`;
+await evaluate(`${protoToggle}.click()`);
+await sleep(400);
+const proto = await measure();
+console.log('  proto menu: ' + JSON.stringify(proto.protoMenu));
+console.log('  proto row : ' + JSON.stringify(proto.protoRow));
+check('the Prototyping sub-menu opens',
+    !!proto.protoMenu && proto.protoMenu.h > 0,
+    proto.protoMenu ? `display=${proto.protoMenu.display} h=${proto.protoMenu.h}px`
+                    : 'not in the DOM');
+if (proto.protoMenu) {
+    check('it is still the SAME fixed popup — rule 4b re-anchors it, it does not opt out',
+        proto.protoMenu.position === 'fixed' && proto.protoMenu.transform !== 'none',
+        `position=${proto.protoMenu.position} transform=${proto.protoMenu.transform}`);
+    check('the Prototyping menu opens UPWARDS — its bottom edge sits ON its row\'s bottom edge',
+        !!proto.protoRow
+          && Math.abs(proto.protoMenu.bottom - proto.protoRow.bottom) <= 1
+          && proto.protoMenu.y < proto.protoRow.bottom,
+        `menu bottom=${proto.protoMenu.bottom} vs row bottom=${proto.protoRow.bottom}`
+          + ` (menu top=${proto.protoMenu.y}, row top=${proto.protoRow.y})`);
+    check('and its LAST line is inside the viewport, not below the fold',
+        !!proto.protoMenu.lastItem && proto.protoMenu.lastItem.bottom <= proto.innerHeight
+          && proto.protoMenu.bottom <= proto.innerHeight,
+        proto.protoMenu.lastItem
+          ? `last item bottom=${proto.protoMenu.lastItem.bottom}`
+            + ` (menu bottom=${proto.protoMenu.bottom}) vs viewport height ${proto.innerHeight}`
+          : 'no .dropdown-item in the Prototyping menu');
+}
+// close it again, so the sections below see the state they expect
+await evaluate(`${protoToggle}.click()`);
+await sleep(300);
+
+// --- 5c. a Font Awesome icon on each tagged menu row -------------------------
 // The icon is a `::before` on the row's own <a>, keyed on the `top-menu-<Slug>` class Wicket puts on
 // the row's SUB-MENU <ul> (see rule 5 of domox.css).  Nothing in the Java can express it — the viewer
 // ignores the menu model's cssClassFa — so this fixture is the only place the assembled result is
@@ -411,7 +473,7 @@ if (page.faLinked) {
     console.log('  [SKIP] no font-awesome webjar in the local repository — glyph SHAPE left unchecked');
 }
 
-// --- 5c. the collapse / expand toggle, and the icon-only rail it switches to -----------------
+// --- 5d. the collapse / expand toggle, and the icon-only rail it switches to -----------------
 // The state is pure markup + CSS: the toggle is a <label> wrapping a checkbox, and rule 6 keys the
 // collapsed rail on `:has(input:checked)`.  So this drives it the way a user does — tick the checkbox —
 // and re-measures.  That is the only way to know the rail really narrows AND the page really follows
@@ -459,7 +521,7 @@ check('the collapsed rail still draws each menu glyph',
         && /Font Awesome 7 Free/.test(r.family) && r.weight === '900'),
     railTagged.map(r => `${r.slug}=${r.content}`).join(' | '));
 
-// --- 5d. in the rail, the same popup — its `left` now reads the rail's width -------------------
+// --- 5e. in the rail, the same popup — its `left` now reads the rail's width -------------------
 // The popup is identical in both sidebar states (rule 4); what changes is only its `left` edge, which
 // reads the sidebar's CURRENT width (rule 6) — so in the rail it must start flush against the 4rem
 // edge.  That pair (rail width, popup `left`) is a kept-in-step pair exactly like rule 6's own width

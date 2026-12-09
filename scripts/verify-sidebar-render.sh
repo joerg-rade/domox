@@ -143,9 +143,6 @@ cat >> "$DIR/fixture.html" <<'HTML'
     for `top-menu-Other` instead, a slug the app emits only when an action is left unassigned to a menu —
     dead in DoMoX, where every action is assigned — so the Prototyping row had no icon at all.  The row
     with no sub-menu (the plain "Diagrams" link) is the control that no icon is invented for it.
-    `top-menu-Prototyping` is here because it is the one slug the stylesheet used to MISS: it carried a
-    rule for `top-menu-Other` instead, a slug the app emits only when an action is left unassigned to a
-    menu — dead in DoMoX, where every action is assigned — so the Prototyping row had no icon at all.
 
   * the collapse / expand toggle in the brand row is a <label> + checkbox copy of the panel's, because
     the collapsed (icon-only) rail is asserted by TICKING that checkbox and re-measuring — i.e. by the
