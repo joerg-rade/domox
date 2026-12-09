@@ -95,8 +95,8 @@ OntologyDiagram restored = (OntologyDiagram) objectManager.debookmark(bm).getPoj
 
 **A full Causeway source checkout is on this machine: `/home/jrade/projects/causeway`** — modules
 `core/`, `api/`, `extensions/vw/`, `viewers/`, `commons/`, `persistence/`, `security/`, `starters/`.
-It holds the exact files the facts above were derived from, so **read the file** (`read_files`, or
-`search_symbol` / `search_codebase` to locate it) rather than extracting a jar:
+It holds the exact files the facts above were derived from, so **read the file** (`read_files` with an
+absolute path) rather than extracting a jar:
 
 ```
 core/metamodel/src/main/java/org/apache/causeway/core/metamodel/services/grid/LayoutResourceLookup.java
@@ -112,6 +112,17 @@ extensions/vw/d3/wicket/integration/…/components/D3Panel.css
 Worth re-reading before a layout change: `LayoutResourceLookup` (resource-name candidates),
 `FallbackGridProvider` + `GridFallbackLayout.xml` (the span-4 default), `BSCol`, `FieldSet`,
 `XmlLayoutRespectingFacetInstaller`.
+
+**The checkout is OUTSIDE this workspace, so the project-scoped search tools cannot see it.**
+`search_codebase` scans the `domox` workspace only — verified: a pattern that exists *solely* in the
+checkout (`class XmlLayoutRespectingFacetInstaller`) returns *"No results found … Searched 641 files"* —
+and the IDE tools require `projectPath=/home/jrade/projects/domox`. So `grep` is the only way in, and it
+must be **scoped to the module you expect**, not run over the whole tree: one session answering a single
+question — *"where do our CSS and JS reach the page?"* — spent **59 shell commands `grep`-ing the whole
+checkout** (68 of its 204 shell commands touched Causeway at all) before landing in
+`viewers/wicket/ui/…/PageAbstract.java`. The module usually names itself in the fact you are chasing:
+`viewers/wicket/…` for anything *rendered*, `core/config/…` for a settings property, `core/metamodel/…`
+for a layout lookup.
 
 **The jar route is the FALLBACK** — for the exact version this build *resolves*, or when the checkout
 is absent. Do not reach for it first: `unzip -p`-per-file over `/tmp` extraction roots was **51% of one
@@ -268,8 +279,10 @@ navbar any more**; the sidebar is the page's only chrome, on every page. That bu
   toggle is a `<label class="domox-sidebar-toggle">` wrapping a visually-hidden
   `<input type="checkbox" class="domox-sidebar-toggle-input">` and the FontAwesome glyph
   (`fa-angles-left`, flipped to `fa-angles-right` when collapsed) — inside `.domox-sidebar-brand`, after
-  the `applicationName` anchor. **There is no JavaScript**: `domox-webapp` ships no custom JS (Causeway
-  has a `css` setting and no `js` one), so the state is the checkbox and the styling is read by
+  the `applicationName` anchor. **There is no JavaScript**: `domox-webapp` ships no custom JS *wired in*
+  (see §11 — Causeway has **both** a `css` and a `js` setting; DoMoX configures only `css`, and the
+  `static/scripts/application.js` stub is referenced nowhere), so the state is the checkbox and the
+  styling is read by
   `.domox-sidebar:has(input:checked)` in `domox.css` rule 6. The label is what makes the hidden checkbox
   clickable, and keeping it focusable is what makes it keyboard-operable; `.domox-sidebar-brand` is
   `display: flex`, so `margin-left: auto` on the label is what puts it at the row's far end. Two rules
@@ -339,5 +352,40 @@ function; `DomoxHeaderPanelTest` pins which menu bar lands where — and that th
 sidebar, with the brand row carrying the collapse toggle (a `<label>` wrapping the checkbox — the
 nesting *is* the mechanism, since it is what makes `:has(input:checked)` reach the `<aside>`). Both are
 container-free and run in `check.sh`.
+
+## 11. Where our CSS and JS reach the rendered page
+
+**Both are plain settings under `causeway.viewer.wicket` — and Causeway has a `js` setting as well as a
+`css` one** (a previous version of this file claimed otherwise; it was wrong). `PageAbstract.renderHead`
+renders each as a bare, **version-less** `<link>` / `<script>`:
+
+```java
+// viewers/wicket/ui/…/pages/PageAbstract.java:244-252
+getWicketViewerSettings().css().ifPresent(css -> response.render(CssReferenceHeaderItem.forUrl(css)));
+getWicketViewerSettings().js() .ifPresent(js  -> response.render(JavaScriptReferenceHeaderItem.forUrl(js)));
+```
+
+- the settings are `Optional<String>` fields on `CausewayConfiguration.Viewer.Wicket` — `css` at
+  `core/config/…/CausewayConfiguration.java:3058`, `js` at `:3087` (a third, `liveReloadUrl`, is rendered
+  as another `<script>` at `:254`);
+- the value is used **verbatim**, so a relative path resolves against
+  `domox-webapp/src/main/resources/static/`;
+- **DoMoX sets only `css: css/domox.css`** (`application.yml:64`) and **no `js` at all** — so
+  `getWicketViewerSettings().js()` is empty and no application script is ever emitted.
+
+**Two traps.**
+
+1. **`static/scripts/application.js` is NOT wired.** It exists — an empty `$(document).ready` stub — but
+   nothing references it (a repo-wide grep finds zero hits outside `target/`), and it is not even at
+   Causeway's conventional path (`js/application.js`, i.e. `static/js/`). Do not assume it runs; it does
+   not. To ship a script, set `causeway.viewer.wicket.js` to a path under `static/`.
+2. **A version-less `<link>` makes the *file name* the cache key.** That is why the stylesheet is
+   `domox.css` and not `application.css`: a same-name edit can be served from cache and look like a no-op
+   even after a clean rebuild. The note at `application.yml:58-63` records this, and
+   `spring.web.resources.cache.cachecontrol.no-cache` guards future edits.
+
+So `domox.css` is the **only** asset injected through Causeway's own hook; the header takeover (§10) and
+the diagram panel carry their own resources through Wicket, and the browser fixtures (`verify-*.sh`) load
+the source-tree files directly.
 
 
