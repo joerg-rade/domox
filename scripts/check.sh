@@ -3,8 +3,8 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 15 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + enforcer rules + unit tests + UI/UML/ontology/standalone-value render + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–12: everything except the four headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh            # all 15 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–12: everything except the five headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
 #   bash scripts/check.sh --quick    # the ten instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
@@ -309,7 +309,7 @@ fi
 # dependency alignment, mermaid, class-icon glyphs, doc drift, enforcer, unit tests + the offline UML
 # payload report) are what a change to the domain or a view model
 # needs, and they need no browser, no running instance and no container.  Before this tier existed the only
-# cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — four
+# cheap option was `--quick` (which skips the tests) and the only thorough one was the full run — five
 # headless Chromium renders, a probe against a running app and a Testcontainers boot, ~4 min in all.
 if [ "${1:-}" = "--units" ]; then
   echo
@@ -317,8 +317,10 @@ if [ "${1:-}" = "--units" ]; then
   exit $FAILED
 fi
 
-# --- UI render check (headless browser; CSS/JS in list views) ------------------------
-step "UI render check (headless browser)"
+# --- Render checks (headless browser) -------------------------------------------------
+# ONE step, five renders.  They share a step because they share a requirement (node + a Chromium
+# binary) and fail the same way; the derived step total is unchanged by adding another render.
+step "Render checks (headless browser)"
 # Asserts the user-visible behaviour of the D3 graph column (content actually on screen, popup
 # only over the graph column, row height stable) — the class of bug no other check can see.
 # Skips (exit 0 + "SKIP:") when node / a Chromium binary / the fixture jars are unavailable.
@@ -332,6 +334,23 @@ if UIOUT=$(bash scripts/verify-ui-render.sh 2>&1); then
 else
   printf '%s\n' "$UIOUT" | sed 's/^/    /'
   bad "UI render check failed"
+fi
+
+# The persistent left sidebar is the one piece of chrome whose correctness lives entirely in the
+# ASSEMBLED page: nothing is wrong with the markup, and nothing is wrong with the CSS, if the page
+# container overflows, the top navbar keeps an offset with no sidebar to its left, or the primary
+# menu's sub-menu is clipped by the sidebar's own `overflow-y`.  Asserts the geometry, and that the
+# offsets vanish with the sidebar.  Same skip behaviour.
+if SBAROUT=$(bash scripts/verify-sidebar-render.sh 2>&1); then
+  printf '%s\n' "$SBAROUT" | sed 's/^/    /'
+  if printf '%s' "$SBAROUT" | grep -q 'SKIP:'; then
+    skip "not runnable here (node/chromium/bootstrap webjar missing — see above)"
+  else
+    ok "sidebar geometry and page offset as expected"
+  fi
+else
+  printf '%s\n' "$SBAROUT" | sed 's/^/    /'
+  bad "sidebar render check failed"
 fi
 
 # The static UML payload has its own renderer branch in d3-integration.mjs, so it needs its own

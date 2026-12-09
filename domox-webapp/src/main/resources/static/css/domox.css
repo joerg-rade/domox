@@ -222,4 +222,130 @@ td[class*="ContextSentence"] mark {
 .standaloneValuePanel .fragment-compact-label {
     white-space: pre-wrap;
 }
+/* ---------------------------------------------------------------------------
+   Persistent left navigation sidebar (DomoxHeaderPanel / DomoxHeaderPanelFactory).
+
+   The viewer renders the page header for UiComponentType.HEADER, and the header
+   placeholder in PageAbstract.html is a <body> child placed BEFORE
+   <div id="container">.  DomoxHeaderPanel takes that component type over and
+   emits two top-level elements — an <aside> (class domox-sidebar) FIRST, then a
+   <nav> (class domox-topbar) — so both are siblings of #container at body level.
+
+   That structure is what these rules lean on:
+     * `.domox-sidebar ~ #container` and `.domox-sidebar ~ .domox-topbar` offset
+       the page and the navbar by exactly the sidebar's width.  Both are SIBLING
+       selectors, and the <aside> is emitted FIRST precisely so that both can
+       reach what they offset (a `~` combinator matches FOLLOWING siblings only;
+       a fixed <aside> is out of flow, so the order costs nothing visually).
+       One mechanism, so the two offsets cannot fall out of step: they exist
+       exactly while the sidebar element is rendered — which is how
+       `causeway.no.header`, or the error page (which renders the navbar but
+       hides the sidebar), removes the sidebar and both offsets together, with
+       no rule of their own.
+     * `#container` must also get `width: auto`: .container-fluid sets
+       `width: 100%`, and 100% + a left margin overflows the body (a horizontal
+       scrollbar) — with `width: auto` and the framework's `margin-right: auto`
+       the container simply fills the space that is left.
+     * the sidebar's id is #domoxSidebar, deliberately NOT the viewer's own
+       #sidebar-wrapper / #wrapper (Causeway's slide-out action-prompt panel).
+
+   The primary (application) menu inside the sidebar is Causeway's own
+   ServiceActionsPanel — the same component the navbar uses — so it arrives as
+   <li class="nav-item dropdown"> items with a Bootstrap dropdown menu.  Inside a
+   fixed, scrolling sidebar an absolutely-positioned dropdown would be clipped by
+   `overflow-y`, so the menu is made static and expands in place.  The inline
+   styles Bootstrap's dropdown JS (Popper) writes are overridden with !important
+   — a stylesheet rule cannot otherwise beat an inline style.
+   --------------------------------------------------------------------------- */
+
+/* 1. The sidebar: fixed, full viewport height, flush with the left edge. */
+.domox-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 15rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background-color: #004182;   /* the same blueprint blue as .bg-primary */
+    color: #ffffff;
+    z-index: 1020;
+}
+
+/* 2. Offset the page — and the navbar — by the sidebar's width, but only while the sidebar is on
+      the page.  Both are SIBLING selectors, and the <aside> is the header's FIRST root, so both
+      follow it in document order and both are one mechanism: the offset exists exactly while the
+      sidebar element is rendered.  That is how `causeway.no.header` (or the error page, which
+      renders the navbar but hides the sidebar) removes the sidebar and its two offsets together,
+      with no rule of their own to fall out of step.  scripts/verify-sidebar-render.sh pins it. */
+.domox-sidebar ~ #container {
+    margin-left: 15rem;
+    width: auto;
+}
+/* the top navbar starts where the sidebar ends; both are bg-primary, so they read as one bar */
+.domox-sidebar ~ .domox-topbar {
+    margin-left: 15rem;
+}
+
+/* 3. The primary menu, laid out vertically. */
+.domox-sidebar-nav {
+    list-style: none;
+    margin: 0;
+    padding: .5rem 0;
+}
+
+.domox-sidebar-nav .nav-link {
+    padding: .5rem 1rem;
+    color: #dfe9f5;
+    white-space: normal;
+}
+.domox-sidebar-nav .nav-link:hover,
+.domox-sidebar-nav .nav-link:focus {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, .12);
+}
+
+/* the sub-menu expands in place instead of floating over the content */
+.domox-sidebar-nav .dropdown-menu {
+    position: static !important;
+    transform: none !important;
+    inset: auto !important;
+    float: none;
+    margin: 0;
+    padding: 0 0 0 .75rem;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+}
+.domox-sidebar-nav .dropdown-menu .dropdown-item {
+    padding: .35rem 1rem;
+    color: #dfe9f5;
+    white-space: normal;
+}
+.domox-sidebar-nav .dropdown-menu .dropdown-item:hover,
+.domox-sidebar-nav .dropdown-menu .dropdown-item:focus {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, .12);
+}
+
+/* the caret sits at the far end of the row, as it does in a vertical menu */
+.domox-sidebar-nav .dropdown-toggle::after {
+    float: right;
+}
+
+/* section separators and section labels, in the sidebar's own palette */
+.domox-sidebar-nav .list-separator {
+    margin: .4rem 1rem;
+    border-top: 1px solid rgba(255, 255, 255, .25);
+}
+.domox-sidebar-nav .list-section-label > .sectionLabel {
+    display: block;
+    padding: .6rem 1rem .2rem;
+    color: rgba(255, 255, 255, .6);
+    font-size: .75rem;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
 

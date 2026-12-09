@@ -178,6 +178,13 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   panels go in a `bs:tabGroup`, not stacked rows; a diagram panel needs `span="12"`; a panel inside a
   tab is built while its tab is hidden) → `docs/causeway/causeway-ui-layout-guidelines.md`, and the
   condensed form in that reference's §8.
+- **The app's own chrome — the persistent left navigation sidebar, and taking over a `UiComponentType`**
+  → `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md` §10 (why the header is a **component-factory
+  takeover** rather than a layout — the header is not part of any layout XML; why the header's two roots
+  must be body-level siblings **in that order**; and what the two `~` offsets rest on). Guardrail:
+  `scripts/verify-sidebar-render.sh` — an offline headless-Chromium fixture (a `check.sh` and CI step), so
+  for "is the sidebar/offset right?" prefer it over reasoning about the CSS.
+
 - **Overriding a config value for a verification boot** → a **non-empty** `--key=value` works; an
   **empty** one does NOT (`--domox.rdf.endpoint-url=` leaves the `application.yml` value in place —
   verified for CLI args; a `@SpringBootTest(properties = "…=")` inlined empty value DOES override, which is how the webapp integration tests pin local mode). Set blank values in the YAML.
@@ -269,8 +276,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
 Quick checks after a change: run `bash scripts/check.sh` — all 15 steps (schema drift, archetype consistency,
 layout XML, script syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon
 glyphs, doc drift, enforcer rules by
-execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, four
-headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). That is what
+execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, five
+headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). The five
+renders are ONE step (they share a requirement — node plus a Chromium binary — and fail the same way). That
+is what
 CI runs in `.github/workflows/ci.yml` plus three local-only steps (schema drift, archetype consistency, doc
 drift). Two cheaper tiers:
 `bash scripts/check.sh --units` — steps 1–12, the iteration gate: no browser, no running instance, no
@@ -278,10 +287,11 @@ container, ~1 min; and `bash scripts/check.sh --quick` — the ten instant, Mave
 consistency, layout
 XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift), which is
 what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
-step is one edit — this sentence's count is the only prose to update. The instance-facing steps (the four
-renders, the webjar probe) hit **whatever answers on :8080**: a stale build passes them, so restart
-(`bash scripts/run-app.sh`) if the app itself changed. And skip `--units` if a full run is coming anyway —
-it repeats steps 1–12.
+step is one edit — this sentence's count is the only prose to update. Only **one** step talks to a running
+app (the webjar probe on :8080); the five renders are **offline fixtures** — they load `domox.css`, the
+renderer `.mjs` and the webjars straight out of the source tree — so a stale *build* cannot pass them, but a
+stale **jar** in `~/.m2` can (the D3 extension's `D3Panel.css` is unpacked from it), so run `mvn -q validate`
+once after a dependency change. And skip `--units` if a full run is coming anyway — it repeats steps 1–12.
 
 # Shell Execution Formatting Rules
 

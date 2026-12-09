@@ -200,3 +200,79 @@ both used in this repo:
 Only the selected tab's panel is in the DOM, so a panel that measures its container at init never sees a
 hidden one (see §8). What the payload then means is in `.clinerules/d3-diagram.md`.
 
+
+## 10. Taking over the page HEADER — the persistent left sidebar
+
+`DomoxHeaderPanel` / `DomoxHeaderPanelFactory` (`domox.webapp.config`) put the primary (application)
+menu down the left of every page. The facts worth keeping, all verified in this repo:
+
+**Why a component factory and not a layout.** The header is **not part of any layout XML** — the
+viewer asks the component registry for a `UiComponentType.HEADER` component and renders whatever comes
+back (normally the viewer's own `HeaderPanel`). So the only way to replace it is to register a factory
+for that one component type: `ComponentFactoryAbstract` with `super(UiComponentType.HEADER,
+DomoxHeaderPanel.class)` and `appliesTo` returning **`APPLIES_EXCLUSIVELY`**. A plugged-in factory is
+registered *before* the built-ins, and `APPLIES_EXCLUSIVELY` makes the registry stop looking — without
+it, two headers are rendered. Same mechanism as the D3 extension's object-page replacement.
+
+- **`ComponentFactory` + `org.springframework.stereotype.Component` is a NAME CLASH** (Wicket's
+  `Component` vs Spring's annotation). Write the annotation fully qualified:
+  `@org.springframework.stereotype.Component`. That is why the extension does too.
+
+**The DOM shape is the whole design** (see also `.clinerules/d3-diagram.md`-style note in
+`domox.css`). `PageAbstract.html` renders `<wicket:container wicket:id="header">` as a **`<body>`
+child placed before `<div id="container" class="page container-fluid">`**, and a Wicket panel may have
+**several roots**. So the panel emits two — `<aside class="domox-sidebar">` and
+`<nav class="domox-topbar …">` — and both land as body-level siblings of `#container`. That buys
+three things at once:
+
+- the sidebar can be `position: fixed` with **no wrapper of our own**;
+- the page container and the navbar are offset by two plain sibling rules in
+  `static/css/domox.css` — `.domox-sidebar ~ #container` and `.domox-sidebar ~ .domox-topbar`;
+- the `<nav>` stays a body child, which `sticky-top` **needs** (a sticky element cannot travel outside
+  its containing block).
+
+- **The ORDER of the two roots is load-bearing.** A `~` combinator matches only *following* siblings,
+  so the `<aside>` must come **first** for both offsets to reach what they offset. A fixed `<aside>` is
+  out of flow, so the order costs nothing visually — and it makes the two offsets one mechanism, so
+  they cannot fall out of step. That is what gives the error page (which renders the navbar but hides
+  the sidebar) an un-offset, full-width bar instead of one indented by 15rem with nothing to its left.
+  A wrapper added "for tidiness", or the two roots swapped, breaks this silently.
+- **`#container` also needs `width: auto`.** `.container-fluid` is `width: 100%`, and 100% *plus* a left
+  margin runs past the body's right edge. The viewer hides that with `body { overflow-x: hidden }`, so
+  the symptom is **clipped content**, not a scrollbar — which is why the guardrail asserts the
+  container's right edge rather than looking for a scrollbar.
+- **Ids must avoid the viewer's own `#sidebar-wrapper` / `#wrapper`** — those belong to Causeway's
+  slide-out action-prompt panel (`ActionPromptSidebar`). The sidebar is `#domoxSidebar`.
+- **`causeway.no.header`** hides the whole panel (`onConfigure`, exactly as the viewer's `HeaderPanel`
+  does), so the sidebar *and* both offsets disappear together. On the **error page** the panel is still
+  rendered but the sidebar container is `setVisible(false)` — that is why the offset rules are scoped
+  rather than unconditional.
+
+**The menu bars are Causeway's own, moved not copied.** Each bar is built through the
+`UiComponentType.SERVICE_ACTIONS` factory (`ServiceActionsPanel`) with a `ServiceActionsModel(NavbarSection)`
+— the same call the viewer's header makes — so icons, interaction vetoes, section labels and sub-menus
+all keep working and the panel never has to know how a menu action becomes a link. The **primary** bar
+is added to the sidebar container, the **secondary** and **tertiary** (user dropdown) to the navbar.
+One trap: `container.add(bar)` must be given the container **whose markup is being rendered** for that
+id, because Wicket resolves a child id against it — the two are not interchangeable.
+
+**A `position: absolute` dropdown is clipped by the sidebar's own `overflow-y: auto`.** The menu is made
+to expand in place (`.domox-sidebar-nav .dropdown-menu { position: static !important; transform: none
+!important; inset: auto !important }`). The `!important`s are required because Bootstrap's dropdown JS
+(Popper) writes `position`/`transform`/`inset` as **inline styles**, which no stylesheet rule can beat.
+
+**Testing it without a Causeway session.** `DomoxHeaderPanel extends PanelAbstract<String,
+Model<String>>` and calls the *virtual* `getHeaderModel()` in `onInitialize()`, so a `WicketTester` test
+overrides that method to hand in a hand-built `HeaderUiModel`, plus a plain `WebApplication` implementing
+`HasComponentFactoryRegistry` with one stub `SERVICE_ACTIONS` factory (see `DomoxHeaderPanelTest` — the
+stub renders the section's `cssClass()`, so the document records *which* section each bar was built
+from). Note the registry field must be `transient`: Wicket serializes the session, and a
+`ComponentFactoryRegistry` is not serializable.
+
+**Guardrails.** `scripts/verify-sidebar-render.sh` (a `check.sh` step and a CI step) renders the real
+DOM shape with the real `domox.css` + Bootstrap (CSS *and* JS bundle) in headless Chromium and asserts
+the geometry, the two offsets, that the sub-menu expands in place, and that the offsets vanish with the
+sidebar. `DomoxHeaderPanelFactoryTest` pins the `APPLIES_EXCLUSIVELY` rule as a pure function;
+`DomoxHeaderPanelTest` pins which menu bar lands where. Both are container-free and run in `check.sh`.
+
+

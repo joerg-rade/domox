@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The viewer's page header, plus the persistent left-hand navigation sidebar.
+
+    Rendered for UiComponentType.HEADER by DomoxHeaderPanelFactory, which takes that component type
+    over exclusively — so the viewer's own HeaderPanel is never consulted.  See DomoxHeaderPanel for
+    the why; the two things this file has to get right are structural:
+
+    1. TWO top-level elements on purpose.  A Wicket panel may have several roots (ServiceActionsPanel
+       does), and here they are load-bearing: the header placeholder in PageAbstract.html is a <body>
+       child placed BEFORE <div id="container">, so this <aside> and this <nav> become siblings of
+       #container at body level.  That is what lets static/css/domox.css offset the page container
+       and the navbar with `.domox-sidebar ~ #container` / `.domox-sidebar ~ .domox-topbar` — and it
+       keeps the <nav> a body child, which `sticky-top` needs (a sticky element cannot travel outside
+       its containing block).
+
+       THE ORDER IS LOAD-BEARING TOO: the <aside> comes FIRST, so that both `~` rules can reach the
+       elements they offset (a `~` combinator only matches FOLLOWING siblings).  It costs nothing
+       visually — a `position: fixed` <aside> is out of flow — and it means both offsets are one
+       mechanism, so they appear and disappear together.  That is how the error page (which renders
+       the navbar but hides the sidebar) gets an un-offset, full-width bar rather than one indented
+       by 15rem with nothing to its left.  Pinned by scripts/verify-sidebar-render.sh.
+
+    2. The sidebar's id is #domoxSidebar, NOT the viewer's own #sidebar-wrapper / #wrapper, which
+       belong to Causeway's slide-out action-prompt panel (ActionPromptSidebar).
+
+    The primary menu bar lives in the sidebar's <ul>; the secondary menu bar and the tertiary (user)
+    dropdown stay in the navbar — see DomoxHeaderPanel#addServiceActionMenuBars.
+-->
+<html xmlns:wicket="http://wicket.apache.org">
+<body>
+	<wicket:panel>
+
+		<!-- 1. the persistent left sidebar: the primary (application) menu, vertical.
+		     FIRST in the document, so that the two `~` offset rules in static/css/domox.css can
+		     reach the navbar and #container that follow it. -->
+		<aside class="domox-sidebar" wicket:id="domoxSidebar">
+			<nav class="domox-sidebar-nav-wrap" role="navigation">
+				<ul class="domox-sidebar-nav" wicket:id="primaryMenuBar"></ul>
+			</nav>
+		</aside>
+
+		<!-- 2. the top navbar: brand, the secondary menu bar, the user (tertiary) dropdown -->
+		<nav class="domox-topbar navbar navbar-expand-md sticky-top navbar-dark bg-primary"
+			role="navigation">
+
+			<div class="container-fluid">
+				<a class="navbar-brand mr-1 ml-n2 mt-n2 mb-n2"
+					wicket:id="applicationName"> <span wicket:id="brandText"></span>
+					<img class="navbar-brand-logo" alt="Brand" wicket:id="brandLogo" />
+				</a>
+				<button type="button" class="navbar-toggler"
+					data-bs-toggle="collapse"
+					data-bs-target=".navbar-collapse.app-actions" aria-expanded="false"
+					aria-label="Toggle navigation">
+					<span class="navbar-toggler-icon"></span>
+				</button>
+				<div
+					class="collapse navbar-collapse app-actions p-0 flex-grow-0">
+					<ul class="navbar-nav navbar-wrap" wicket:id="secondaryMenuBar"></ul>
+					<ul class="navbar-nav tertiary">
+						<li class="nav-item dropdown"><a href="#"
+							class="nav-link dropdown-toggle" id="tertiaryDropdownMenuLink"
+							role="button" data-bs-toggle="dropdown" aria-haspopup="true"
+							aria-expanded="false"> <span wicket:id="userIcon"> <i
+									class="fa fa-fw fa-user"></i>
+							</span> <img class="avatar" alt="Avatar" wicket:id="userAvatar" /> <span
+								class="userName" wicket:id="userName"></span> <span
+								class="caret"></span>
+						</a>
+							<ul wicket:id="tertiaryMenuBar"
+								class="dropdown-menu dropdown-menu-right" role="menu"
+								aria-labelledby="tertiaryDropdownMenuLink">
+							</ul></li>
+					</ul>
+				</div>
+			</div>
+
+		</nav>
+
+	</wicket:panel>
+</body>
+</html>

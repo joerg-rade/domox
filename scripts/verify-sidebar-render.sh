@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+#
+# Headless-render guardrail for the persistent left navigation sidebar (DomoxHeaderPanel).
+#
+# Why this exists:
+#   The sidebar is the one piece of the UI whose correctness lives ENTIRELY in the assembled page.
+#   Nothing in `DomoxHeaderPanel.java` is wrong if the sidebar floats over the content, if the page
+#   container overflows the viewport, or if the primary menu's sub-menu is clipped — the markup and
+#   the CSS each look right, and the fault is in how they meet.  The unit tests
+#   (DomoxHeaderPanelTest / DomoxHeaderPanelFactoryTest) pin the Wicket side; this pins the rest.
+#
+#   Concretely, three things are asserted and each of them is a real failure mode:
+#     1. the header's two roots really are <body> children placed BEFORE #container, and the <aside>
+#        precedes both the <nav> and the container — the `~` sibling offset rules rest on that, and
+#        a wrapper added "for tidiness" would break them silently;
+#     2. the offsets are exact and the page does not overflow (`#container` needs `width: auto`,
+#        because `.container-fluid`'s `width: 100%` plus a left margin runs past the body);
+#     3. the primary menu's sub-menu expands IN PLACE — a Bootstrap dropdown left absolutely
+#        positioned is clipped by the sidebar's own `overflow-y: auto`.  It is opened through the
+#        real Bootstrap bundle, so the inline styles Popper writes are on the element exactly as on
+#        the page (a stylesheet rule cannot beat those without !important).
+#   Plus the counterpart: with the <aside> absent (the error page / `causeway.no.header` path) the
+#   offsets must vanish with it — there is no rule of their own to fall out of step.
+#
+# What it does:
+#   Builds a fixture with the REAL page chrome — the DOM shape of PageAbstract.html's header
+#   placeholder plus DomoxHeaderPanel.html's two roots, the REAL static/css/domox.css, and
+#   Bootstrap from the webjar (its CSS *and* its JS bundle) — then drives it in headless Chromium
+#   over the DevTools protocol and asserts the measurements (see verify-sidebar-render.mjs).
+#
+# Usage:
+#   bash scripts/verify-sidebar-render.sh
+#
+#   Configurable via env vars:
+#     DOMOX_M2    local Maven repository (default: ~/.m2/repository)
+#     DOMOX_CSS   stylesheet under test (default: domox-webapp/.../static/css/domox.css)
+#                 — overridable so this check can be NEGATIVE-tested with a deliberately broken copy
+#                 (it must then FAIL, not pass).
+#
+# Skips (exit 0, with a SKIP note) when node, a Chromium/Chrome binary or the Bootstrap webjar is
+# missing, so it never blocks a machine that cannot run a browser.  It needs no jars beyond the
+# webjar, no running instance and no database.
+#
+# NOTE (why the fixture lives under target/): the Chromium snap cannot read /tmp (private tmp
+# namespace), so the fixture must sit somewhere under the repo.  `mvn clean` removes it.
+set -uo pipefail
+cd "$(dirname "$0")/.."      # repo root
+
+M2="${DOMOX_M2:-$HOME/.m2/repository}"
+CSS="${DOMOX_CSS:-domox-webapp/src/main/resources/static/css/domox.css}"
+DIR="domox-webapp/target/verify-sidebar"
+
+# --- prerequisites (skip, never fail) ----------------------------------------
+
+NODE="$(command -v node || true)"
+[ -n "$NODE" ] || { echo "SKIP: node not found (needed to drive the browser)"; exit 0; }
+
+BROWSER=""
+for c in chromium chromium-browser google-chrome google-chrome-stable /snap/bin/chromium; do
+  if command -v "$c" >/dev/null 2>&1; then BROWSER="$(command -v "$c")"; break; fi
+done
+[ -n "$BROWSER" ] || { echo "SKIP: no chromium/chrome binary found"; exit 0; }
+
+[ -f "$CSS" ] || { echo "ERROR: $CSS not found (run from the repo root)"; exit 2; }
+
+# NOTE: the -sources / -tests / -javadoc classifiers must be excluded — `sort -V | tail -1`
+# otherwise picks one of those (they sort after the plain jar) and the fixture would silently lose
+# Bootstrap, i.e. the very framework rules the sidebar offsets have to coexist with.
+BS_JAR="$(ls -1 "$M2"/org/webjars/bootstrap/*/bootstrap-*.jar 2>/dev/null | grep -vE '(-sources|-tests|-javadoc)\.jar$' | sort -V | tail -1)"
+if [ -z "$BS_JAR" ]; then
+  echo "SKIP: the Bootstrap webjar is not in $M2 (run 'mvn -q validate' once)"
+  exit 0
+fi
+
+
+# --- fixture -----------------------------------------------------------------
+
+rm -rf "$DIR"; mkdir -p "$DIR"
+cp "$CSS" "$DIR/domox.css"
+unzip -p "$BS_JAR" 'META-INF/resources/webjars/bootstrap/*/css/bootstrap.css' > "$DIR/bootstrap.css"
+unzip -p "$BS_JAR" 'META-INF/resources/webjars/bootstrap/*/js/bootstrap.bundle.min.js' > "$DIR/bootstrap.bundle.min.js"
+
+cat > "$DIR/fixture.html" <<'HTML'
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>sidebar render</title>
+<link rel="stylesheet" href="bootstrap.css">
+<link rel="stylesheet" href="domox.css">
+</head><body>
+<!--
+  Faithfulness note.  The two things reproduced here are the ones the sidebar's geometry depends on:
+
+  * the DOM SHAPE of PageAbstract.html's header placeholder — a <body> child placed BEFORE
+    <div id="container" class="page container-fluid"> — with DomoxHeaderPanel.html's two roots in
+    the order the panel emits them.  The <aside> comes FIRST: both `.domox-sidebar ~ …` offset
+    rules depend on the elements they reach FOLLOWING the sidebar in document order.  (The <nav>
+    is position:sticky, and a fixed <aside> is out of flow, so the order costs nothing visually.)
+
+  * the REAL static/css/domox.css and the REAL Bootstrap — the CSS *and* the JS bundle, because the
+    sub-menu assertion is about the inline styles Bootstrap's dropdown (Popper) writes.
+
+  Deliberately NOT included: the viewer's own bootstrap-overrides-all-v2.css (its one relevant rule
+  is `#container { padding: 0 }`, which cannot move an x position) and its simple-sidebar.css
+  (`body { overflow-x: hidden }` would MASK the overflow this check exists to catch — the container's
+  right edge is asserted directly instead).
+-->
+<aside class="domox-sidebar" id="domoxSidebar">
+  <nav class="domox-sidebar-nav-wrap" role="navigation">
+    <ul class="domox-sidebar-nav">
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="primaryDropdownMenuLink"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Model</a>
+        <ul class="dropdown-menu" aria-labelledby="primaryDropdownMenuLink">
+          <li><a class="dropdown-item" href="#">Corpus</a></li>
+          <li><a class="dropdown-item" href="#">Candidates</a></li>
+          <li><a class="dropdown-item" href="#">Domain models</a></li>
+        </ul>
+      </li>
+      <li class="list-separator"></li>
+      <li class="list-section-label"><span class="sectionLabel">Analysis</span></li>
+      <li class="nav-item"><a class="nav-link" href="#">Diagrams</a></li>
+    </ul>
+  </nav>
+</aside>
+
+<nav class="domox-topbar navbar navbar-expand-md sticky-top navbar-dark bg-primary" role="navigation">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="#">DoMoX</a>
+    <ul class="navbar-nav navbar-wrap secondary">
+      <li class="nav-item"><a class="nav-link" href="#">About</a></li>
+    </ul>
+    <ul class="navbar-nav tertiary">
+      <li class="nav-item dropdown"><a href="#" class="nav-link dropdown-toggle" role="button"
+          data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">sven</a>
+        <ul class="dropdown-menu dropdown-menu-right" role="menu"><li><a href="#">Sign out</a></li></ul>
+      </li>
+    </ul>
+  </div>
+</nav>
+
+<div id="container" class="page container-fluid">
+  <div id="body"><div id="wrapper" class="toggled">
+    <div id="page-content-wrapper"><div class="container-fluid"><div class="row"><div class="col-lg-12">
+      <h1>Pet</h1><p>A page body, so the container has real content to be laid out around.</p>
+    </div></div></div></div>
+  </div></div>
+</div>
+
+<script src="bootstrap.bundle.min.js"></script>
+</body></html>
+HTML
+
+# --- run ---------------------------------------------------------------------
+
+UDD="$PWD/$DIR/chrome-profile"
+"$BROWSER" --headless=new --no-sandbox --disable-gpu --remote-debugging-port=0 \
+  --user-data-dir="$UDD" "file://$PWD/$DIR/fixture.html" > "$DIR/browser.log" 2>&1 &
+BROWSER_PID=$!
+trap 'kill $BROWSER_PID 2>/dev/null' EXIT
+
+PORT=""
+for _ in $(seq 1 40); do
+  if [ -s "$UDD/DevToolsActivePort" ]; then PORT="$(head -1 "$UDD/DevToolsActivePort")"; break; fi
+  sleep 0.25
+done
+if [ -z "$PORT" ]; then
+  echo "SKIP: headless browser did not expose a debugging port (see $DIR/browser.log)"
+  exit 0
+fi
+
+echo "===> sidebar render check (headless $(basename "$BROWSER"), CDP port $PORT)"
+"$NODE" scripts/verify-sidebar-render.mjs "$PORT"
+STATUS=$?
+kill $BROWSER_PID 2>/dev/null
+exit $STATUS
