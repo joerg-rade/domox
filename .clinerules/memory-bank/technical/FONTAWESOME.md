@@ -26,6 +26,26 @@ python3 scripts/fa-icons.py --verify            # guardrail: every ClassIcon cod
 | Font family / weight | `"Font Awesome 7 Free"`, weight `900` (solid) |
 | PUA range | every `ClassIcon.glyph` is U+E000–U+F8FF |
 
+## Where the sidebar's `top-menu-<Slug>` comes from
+
+Rule 5 of `domox.css` is keyed on a class **Causeway** puts on the row, not on anything DoMoX declares, so
+the chain is worth having in one place — it cost a session ~90 reads of the Causeway checkout to rebuild:
+
+1. `DomoxHeaderPanel#addServiceActionMenuBars` builds the menu model (which `@DomainService` class belongs
+   to which menu bar).
+2. Causeway's `ServiceActionsPanel` renders each top-level item
+   (`viewers/wicket/ui/…/actionlinks/serviceactions/ServiceActionsPanel.java:53-54`) as
+   `Wkt.cssAppend(topMenu, "top-menu-" + Wkt.cssNormalize(menuItem.getName()))` — so the class lands on the
+   row's **sub-menu `<ul>`**, a following *sibling* of the row's `<a>`.
+3. `Wkt.cssNormalize` (`…/util/Wkt.java:628-633`) strips punctuation, turns whitespace runs into `-` and
+   **preserves case**: `Ontology Diagrams` → `Ontology-Diagrams`.
+4. Hence the selector shape `li:has(> ul.top-menu-<Slug>) > .nav-link::before` — `:has()`, because a
+   sibling cannot be selected forwards in CSS.
+
+The slug **set** is asserted against the stylesheet by `scripts/check-sidebar-fixture.sh` (a rule keyed on
+a slug no row carries is a *dead rule* — that is how `top-menu-Other` hid), and each row's rendered glyph
+by `scripts/verify-sidebar-render.sh`. See the `slug` entry in `GLOSSARY.md`.
+
 ## Why `--verify` exists
 
 `ClassIcon` stores the glyph as a **literal** (`'\uf508'`), and nothing links it to the font:
@@ -94,7 +114,7 @@ unzip -p ~/.m2/repository/org/webjars/font-awesome/7.3.0/font-awesome-7.3.0.jar 
 **The codepoint is not a character you can paste.** `ClassIcon#glyphHex()` writes it as a lowercase hex
 string (`"f508"`) for the diagram payload, and the client draws it with
 `String.fromCodePoint(parseInt(hex, 16))` — a literal Private-Use-Area character survives JSON but not a
-shell or editor round trip, which is why the payload is ASCII-clean (see `d3-diagram.md`).
+shell or editor round trip, which is why the payload is ASCII-clean (see `D3-DIAGRAM.md`).
 
 ## Traps
 

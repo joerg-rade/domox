@@ -70,7 +70,7 @@ improvement, and the condition that closes it.
 
 #### TODO-34 — Confirm the Phase 2f reclassifications are true IS-A edges · P2 · M · Risk Low
 
-- **Source:** `.clinerules/d3-diagram.md` (the `<<stereotype>>` / reconciliation bullet); `DECISIONS.md`
+- **Source:** `.clinerules/memory-bank/technical/D3-DIAGRAM.md` (the `<<stereotype>>` / reconciliation bullet); `DECISIONS.md`
   §2.4 (2026-12-07).
 - **Open:** Phase 2f reconciled the model by making every class take the archetype of the super-class it
   inherits from (**inheritance beats shape**, `ENTITY` dominates). On the real model this reclassified

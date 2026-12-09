@@ -4,6 +4,8 @@
 
 It changes the environment, not the code. Take the bug the agent shipped, the file it needed twenty [tool calls](https://www.aihero.dev/ai-coding-dictionary/tool-call) to find, or the rule the reviewer missed. `retro` does not fix any of them directly. It asks what in the repo let them happen, and proposes the check, pointer, or standard that prevents them next time. It also only proposes. Nothing changes until you pick a candidate.
 
+**Measure, don't estimate.** A finding is a claim about numbers — how many reads, of which kind, how many greps against how many searches — and a number derived by hand in a throwaway script is not evidence, because nobody can re-run it. In DoMoX, run `python3 scripts/retro-tool-economy.py --session <id>` (or `--list`) and cite its table: it reads the stored transcript and reports the tool-call mix, whole-vs-ranged reads per file, queries run 3+ times, cap-hits and the shell idioms. The counts in `.clinerules/commands.md` are illustrative; this script owns the reproducible ones.
+
 ## When to reach for it
 
 You invoke this by typing `/retro`, and the agent won't reach for it on its own.

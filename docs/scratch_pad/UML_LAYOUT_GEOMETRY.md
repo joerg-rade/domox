@@ -1,6 +1,6 @@
 # UML layout — the geometry rules, and how they were measured
 
-Reference for the rules in `.clinerules/d3-diagram.md`.  **Nothing here changes behaviour** — it is the
+Reference for the rules in `.clinerules/memory-bank/technical/D3-DIAGRAM.md`.  **Nothing here changes behaviour** — it is the
 measurement record behind the constants and the invariants, kept out of the always-loaded rule file.
 
 Measured over the bundled OntoUML export: **10 diagrams**, 86 boxes and 110 connectors in the largest

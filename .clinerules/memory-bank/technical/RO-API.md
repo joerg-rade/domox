@@ -34,7 +34,7 @@ It reads `DOMOX_URL` (default `http://localhost:8080`) and `DOMOX_USER` / `DOMOX
    its readable member. The same body shape served the single-diagram actions
    `generateUmlDiagram` / `generateSubDomainUmlDiagram` / `generateSubDomainOverviewDiagram`, which have
    since been removed (`showUmlDiagrams` covers reading the model, and `downloadPlantUml` the text).
-   See `.clinerules/d3-diagram.md` for what the payload means.
+   See `.clinerules/memory-bank/technical/D3-DIAGRAM.md` for what the payload means.
 4. **`--out FILE` writes the result to a file and prints its size** instead of dumping it; a scalar result
    prints as `result: …`. Use one of them before pasting a diagram payload into a transcript.
 5. **Only *one* diagram is readable over RO, and a bad href lies about why.** `showUmlDiagrams` returns

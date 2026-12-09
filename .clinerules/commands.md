@@ -31,6 +31,15 @@ sub-domain pass) is branch material, so it lives in `memory-bank/workflows/`, no
 level; the top level keeps only the pointer that says when to open it. Adding a workflow = two
 edits: the file under `memory-bank/workflows/`, and one line here.
 
+- **A word in these docs you are not sure of** (`slug`, `no-op`, `normalization`, `prose`, `guardrail`,
+  `fixture`, `drift`, …) → `.clinerules/memory-bank/technical/GLOSSARY.md` — one line per term, plus how
+  to read this file's conventions (`→`, `§N`, a claim in the bullet's first bold words).
+- **A retro's numbers, or this session's own tool economy** → `python3 scripts/retro-tool-economy.py`
+  (`--list` for the sessions on disk, `--session <id>`, `--top N`, `--json`). It measures the stored
+  transcript — whole-vs-ranged reads per file, the tool-call mix, queries run 3+ times, cap-hits, shell
+  idioms — so a finding's figures are **reproducible** instead of derived by hand in a throwaway `/tmp`
+  script and thrown away.
+
 - **Causeway annotations & conventions** (e.g. `@DomainObject(editing = Editing.ENABLED)`) →
   `~/.clinerules/causeway.md` (user-global reference; full reference:
   `docs/causeway/causeway-annotations.md`; DoMoX metamodel guardrail: `CODING_STANDARDS.md` §1)
@@ -182,6 +191,11 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   parameter, and `--out` for anything you would otherwise paste into a transcript — are in
   `.clinerules/memory-bank/technical/RO-API.md`.
   For rendered HTML/CSS questions, prefer `scripts/verify-ui-render.sh` over reasoning about CSS.
+- **D3 / UML diagram payloads and their rules** (the `{nodes,links,legend}` JSON the client renderer draws,
+  the force layout, the UML geometry rules, the class-icon pair, the click-through to a class page) →
+  `.clinerules/memory-bank/technical/D3-DIAGRAM.md` — a **reference**: open it when a task touches
+  `ClassDiagram` / `UmlDiagramLayout` / `DiagramJsonWriter` / `d3-integration.mjs` or a diagram's geometry,
+  not before.
 - **Causeway layouts / view models / `@D3Graph`** → `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md`
   (verified facts: layout-XML resolution and the silent fallback grid, the `unreferenced*` markers,
   `@D3Graph` being property-only, view-model mementos and `hideXxx()`, plus the jar-inspection recipes).
@@ -201,7 +215,11 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   **one `<aside>` root** that must be a body-level sibling placed **before** `#container`; and what the
   `~` offset rests on). Guardrail:
   `scripts/verify-sidebar-render.sh` — an offline headless-Chromium fixture (a `check.sh` and CI step), so
-  for "is the sidebar/offset right?" prefer it over reasoning about the CSS.
+  for "is the sidebar/offset right?" prefer it over reasoning about the CSS. Its fixture is a hand copy of
+  the panel's `<aside>`, so `scripts/check-sidebar-fixture.sh` compares the two (`domox-*` class tokens,
+  **and** the menu slugs the fixture carries against the `top-menu-<Slug>` rules in `domox.css` — a rule
+  keyed on a slug the app never emits is a dead rule that styles nothing; see the `slug` entry in
+  `memory-bank/technical/GLOSSARY.md`).
 
 - **Overriding a config value for a verification boot** → a **non-empty** `--key=value` works; an
   **empty** one does NOT (`--domox.rdf.endpoint-url=` leaves the `application.yml` value in place —
@@ -225,8 +243,9 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   the same symbols. For a **regex/text hunt** use `search_codebase`; for a **file by name** use the IDE's
   `search_file` (glob, returns project-relative paths — cheaper than `find`, and it will not mistake a
   Kotlin `.kt` for a Java `.java`).
-  `grep -rn` + `find` still work, but a session that used 31 greps and 11 finds and **zero**
-  `search_codebase` calls spent more turns on locating code than it needed to. Keep the pattern
+  `grep -rn` + `find` still work, but they are the expensive path: `scripts/retro-tool-economy.py` measures
+  the mix over any stored session, and every retro so far finds far more greps and finds than
+  `search_codebase` calls. Keep the pattern
   **selective**: a bare punctuation char, a common word, or any **model-vocabulary noun** fills the ~48 KB
   cap and answers nothing. The **class** is the trap, not the named instances: a word that is at once a JPA
   column, a Java field *and* a SQL literal (`classType`, `dddArchetype`, `Node`, `class`) lives in code,
@@ -255,12 +274,6 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   `ModelConsistency.java`, `ClassType.java`, `ClassArchetypeClassifier.java` and
   `scripts/check-archetype-consistency.sh` were each read whole 4–6 times in the 2026-12-07 session
   (`ClassType.java`, a small enum, six times) — read the method you are editing, not the file.
-  **The header/sidebar set is the family the rule most often fails to fire on, because it is *small***:
-  `DomoxHeaderPanel.html` is **66 lines** and was read whole **14×** in one 28-minute session, with
-  `DomoxHeaderPanelTest.java` 13×, `DomoxHeaderPanel.java` 12×, `verify-sidebar-render.sh` 9× and its
-  `.mjs` 10× — once before *each* edit round. A 66-line file *feels* free to re-read, which is why the
-  trigger must be "I read this three calls ago and am about to edit it", **not** "this file is long".
-  (The same set is what the sidebar fixture copies — see the sidebar-fixture step in `check.sh`.)
 - **IDE (JetBrains) MCP tools** → always pass `projectPath=/home/jrade/projects/domox`, otherwise they
   fail with "Unable to determine the target project".
   **Compile and lint with the IDE, not Maven.** `mvn test-compile` was run **15×** in the 2026-12-03

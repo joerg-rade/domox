@@ -206,7 +206,7 @@ fi
 # `.clinerules/*.md` (top level) is loaded on EVERY turn, so a line describing deleted code is worse than
 # a missing line — it steers the next session towards code that is not there.  This happened: commit
 # 5b19a2e deleted `DiagramPort#buildPlantUmlDiagram` and `UmlClassDiagram#getPlantUml`, updated
-# `.clinerules/d3-diagram.md`, and left `.clinerules/commands.md` describing them; the stale line
+# `.clinerules/memory-bank/technical/D3-DIAGRAM.md`, and left `.clinerules/commands.md` describing them; the stale line
 # survived a whole commit and was only found by luck.  Instant and Maven-free, but it needs the diff, so
 # it belongs here (and in the pre-commit hook) rather than in CI, whose shallow checkout has no diff to
 # inspect.  See the script header for the heuristic and its deliberate limits.
@@ -233,19 +233,23 @@ fi
 # the panel's real <aside class="domox-sidebar"> and of the fixture's, and fails on an added,
 # renamed, dropped or reordered project-namespaced class.  It deliberately compares ONLY `domox-*`
 # tokens: the fixture may carry the extra non-project markup it needs to be renderable
-# (`nav-item`, `dropdown-menu`, …), but may not invent or rename a project class.  See
-# .clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md §10.
-step "Sidebar fixture (the render fixture's domox-* classes match the panel markup)"
+# (`nav-item`, `dropdown-menu`, …), but may not invent or rename a project class.  It ALSO compares the
+# stylesheet's `top-menu-<Slug>` icon rules against the slugs the fixture's rows carry: a rule keyed on a
+# slug NO row carries is a DEAD RULE — that is how `top-menu-Other` hid, because `fa-icons.py --verify`
+# proved its codepoint existed in the shipped font while the render check never exercised a row that asked
+# for it — and a row with no rule is a menu entry with no icon.  See CAUSEWAY-LAYOUT.md §10 and the `slug`
+# entry in memory-bank/technical/GLOSSARY.md.
+step "Sidebar fixture (the render fixture's domox-* classes AND menu slugs match the app)"
 if SIDEOUT=$(bash scripts/check-sidebar-fixture.sh 2>&1); then
   printf '%s\n' "$SIDEOUT" | sed 's/^/    /'
   if printf '%s' "$SIDEOUT" | grep -q 'SKIP:'; then
     skip "nothing to compare (see above)"
   else
-    ok "the render fixture's domox-* classes match the panel's markup"
+    ok "the render fixture matches the panel's markup, and the stylesheet's menu slugs match its rows"
   fi
 else
   printf '%s\n' "$SIDEOUT" | sed 's/^/    /'
-  bad "the sidebar render fixture has drifted from DomoxHeaderPanel.html (see above)"
+  bad "the sidebar render fixture (or the stylesheet's menu-slug rules) has drifted (see above)"
 fi
 
 # --- Step-count agreement (the prose that caches check.sh's derived step total) ---------------
@@ -330,7 +334,7 @@ fi
 # domox-domain/target/uml-payloads — the one flavour the report otherwise had no sample of.  The Python
 # report asserts the SAME geometry (and package-pairing) invariants over both dumps.  Running it here keeps
 # the two implementations from drifting apart, and is the offline half of the measurement loop — no instance,
-# no database, no endpoint (see .clinerules/d3-diagram.md).
+# no database, no endpoint (see .clinerules/memory-bank/technical/D3-DIAGRAM.md).
 PAYLOAD_ARG=""
 for d in domox-adapter/target/uml-payloads domox-domain/target/uml-payloads; do
   [ -d "$d" ] && PAYLOAD_ARG="$PAYLOAD_ARG --payload $d"

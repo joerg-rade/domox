@@ -8,7 +8,7 @@
 #   No server-side check can see that: the newlines reach the DOM intact and are collapsed by the
 #   browser.  This script asserts the rendered line boxes instead.  (The UML diagram actions used to
 #   be the example here — they now return a rendered UmlClassDiagram view model, see
-#   .clinerules/d3-diagram.md; the guardrail is about the String case, which remains.)
+#   .clinerules/memory-bank/technical/D3-DIAGRAM.md; the guardrail is about the String case, which remains.)
 #
 #   The cause (traced through the viewer sources) is that an action result is shown by
 #   StandaloneValuePanel, which builds the value through the ordinary ATTRIBUTE_NAME_AND_VALUE

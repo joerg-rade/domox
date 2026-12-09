@@ -6,7 +6,7 @@
 # than a missing line — it steers the next session towards code that is not there.  Verified: commit
 # 5b19a2e deleted `DiagramPort#buildPlantUmlDiagram`, `DiagramBuilder#buildPlantUmlDiagram`,
 # `UmlClassDiagram#getPlantUml` and its `@PdfJsViewer Blob` property, and updated
-# `.clinerules/d3-diagram.md` — but left `.clinerules/commands.md` describing "the `plantUml` member …
+# `.clinerules/memory-bank/technical/D3-DIAGRAM.md` — but left `.clinerules/commands.md` describing "the `plantUml` member …
 # and the Kroki-rendered PDF".  The stale line survived a whole commit and was found only by luck, when
 # the next session happened to read that region of the file.
 #
@@ -30,7 +30,7 @@
 #      case slipped through it (verified: with that test the historical commit reported nothing).
 #   5. …and not where the line says the thing is gone (`gone`, `removed`, `deleted`, `retired`,
 #      `no longer`, `any more`, `used to`, …) — which is how a doc that names a retired symbol ON
-#      PURPOSE passes.  Verified: d3-diagram.md's "`DiagramPort#buildPlantUmlDiagram` … are all gone"
+#      PURPOSE passes.  Verified: .clinerules/memory-bank/technical/D3-DIAGRAM.md's "`DiagramPort#buildPlantUmlDiagram` … are all gone"
 #      is not reported, while commands.md's stale "`plantUml` member … Kroki-rendered PDF" is.
 #   6. a SECOND candidate shape, for the drift the symbol path above is structurally blind to: a
 #      KEBAB-CASE token (`[a-z][a-z0-9]*(-[a-z0-9]+)+`, >= 6 characters) removed from an HTML `class=`/

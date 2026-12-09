@@ -174,6 +174,6 @@ disagrees with its meaning.
   per-icon listing, not the model's numbers.
 - **The glyph is never hand-copied.** The codepoint lives in `ClassIcon` and is checked against the
   shipped FontAwesome webjar by `scripts/fa-icons.py --verify` (a `check.sh --quick` and CI step); a
-  drifted codepoint renders a tofu box with every other check green. See `.clinerules/d3-diagram.md`.
+  drifted codepoint renders a tofu box with every other check green. See `.clinerules/memory-bank/technical/D3-DIAGRAM.md`.
 - **Do not batch Maven and boot in one shell call**; and long commands must be detached — see
   `commands.md`.

@@ -129,11 +129,18 @@ cat >> "$DIR/fixture.html" <<'HTML'
     `secondary`, which the panel never emits; the `tertiary` on the user menu IS kept, because the
     panel's own markup carries it.
 
-  * the `top-menu-<Slug>` classes on the three dropdown sub-menus are the slugs the LIVE app emits (read
-    off the running viewer), and they are what the sidebar's FontAwesome icon rules key on — see rule 5
-    of domox.css.  They are the fixture's own, not the panel's markup: Wicket builds them in
-    ServiceActionsPanel, so check-sidebar-fixture.sh ignores them (it compares `domox-*` tokens only).
-    One row is deliberately left WITHOUT a slug, as the control that no icon is invented for it.
+  * the `top-menu-<Slug>` classes on the dropdown sub-menus are the slugs the LIVE app emits (read off
+    the running viewer), and they are what the sidebar's FontAwesome icon rules key on — see rule 5 of
+    domox.css.  They are the fixture's own, not the panel's markup: Wicket builds them in
+    ServiceActionsPanel, so the `domox-*` token comparison ignores them — but the SECOND half of
+    check-sidebar-fixture.sh compares this list against the stylesheet's `top-menu-<Slug>` rules and fails
+    on either a rule with no row (a DEAD RULE — that is what `top-menu-Other` was) or a row with no rule
+    (a menu entry with no icon).  So this list must be COMPLETE: one row per primary-menu entry, each
+    label spelled as the app's own menu name, whose spaces the app normalises into the slug's hyphens.
+    `top-menu-Prototyping` is here because it is the slug the stylesheet used to MISS: it carried a rule
+    for `top-menu-Other` instead, a slug the app emits only when an action is left unassigned to a menu —
+    dead in DoMoX, where every action is assigned — so the Prototyping row had no icon at all.  The row
+    with no sub-menu (the plain "Diagrams" link) is the control that no icon is invented for it.
     `top-menu-Prototyping` is here because it is the one slug the stylesheet used to MISS: it carried a
     rule for `top-menu-Other` instead, a slug the app emits only when an action is left unassigned to a
     menu — dead in DoMoX, where every action is assigned — so the Prototyping row had no icon at all.
@@ -151,27 +158,95 @@ cat >> "$DIR/fixture.html" <<'HTML'
   <nav class="domox-sidebar-nav-wrap" role="navigation">
     <ul class="domox-sidebar-nav">
       <li class="nav-item dropdown">
-        <a href="#" class="nav-link dropdown-toggle" id="primaryDropdownMenuLink"
+        <a href="#" class="nav-link dropdown-toggle" id="menu-corpora"
            role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Corpora</span></a>
-        <ul class="dropdown-menu top-menu-Corpora" role="menu" aria-labelledby="primaryDropdownMenuLink">
+        <ul class="dropdown-menu top-menu-Corpora" role="menu" aria-labelledby="menu-corpora">
           <li><a class="dropdown-item" href="#">Corpus</a></li>
           <li><a class="dropdown-item" href="#">Candidates</a></li>
           <li><a class="dropdown-item" href="#">Domain models</a></li>
         </ul>
       </li>
       <li class="nav-item dropdown">
-        <a href="#" class="nav-link dropdown-toggle" id="secondaryDropdownMenuLink"
+        <a href="#" class="nav-link dropdown-toggle" id="menu-ontology-diagrams"
            role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Ontology Diagrams</span></a>
-        <ul class="dropdown-menu top-menu-Ontology-Diagrams" role="menu"
-            aria-labelledby="secondaryDropdownMenuLink">
+        <ul class="dropdown-menu top-menu-Ontology-Diagrams" role="menu" aria-labelledby="menu-ontology-diagrams">
           <li><a class="dropdown-item" href="#">Open UML diagram</a></li>
         </ul>
       </li>
       <li class="nav-item dropdown">
-        <a href="#" class="nav-link dropdown-toggle" id="prototypingDropdownMenuLink"
+        <a href="#" class="nav-link dropdown-toggle" id="menu-sub-domains"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Sub Domains</span></a>
+        <ul class="dropdown-menu top-menu-Sub-Domains" role="menu" aria-labelledby="menu-sub-domains">
+          <li><a class="dropdown-item" href="#">Sub-domains</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-documents"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Documents</span></a>
+        <ul class="dropdown-menu top-menu-Documents" role="menu" aria-labelledby="menu-documents">
+          <li><a class="dropdown-item" href="#">Documents</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-rule-matches"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Rule Matches</span></a>
+        <ul class="dropdown-menu top-menu-Rule-Matches" role="menu" aria-labelledby="menu-rule-matches">
+          <li><a class="dropdown-item" href="#">Rule matches</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-corpus-ingestion"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Corpus Ingestion</span></a>
+        <ul class="dropdown-menu top-menu-Corpus-Ingestion" role="menu" aria-labelledby="menu-corpus-ingestion">
+          <li><a class="dropdown-item" href="#">Corpus Ingestion</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-model-synthesis"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Model Synthesis</span></a>
+        <ul class="dropdown-menu top-menu-Model-Synthesis" role="menu" aria-labelledby="menu-model-synthesis">
+          <li><a class="dropdown-item" href="#">Model Synthesis</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-sentences"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Sentences</span></a>
+        <ul class="dropdown-menu top-menu-Sentences" role="menu" aria-labelledby="menu-sentences">
+          <li><a class="dropdown-item" href="#">Sentences</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-domain-models"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Domain Models</span></a>
+        <ul class="dropdown-menu top-menu-Domain-Models" role="menu" aria-labelledby="menu-domain-models">
+          <li><a class="dropdown-item" href="#">Domain Models</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-reviews"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Reviews</span></a>
+        <ul class="dropdown-menu top-menu-Reviews" role="menu" aria-labelledby="menu-reviews">
+          <li><a class="dropdown-item" href="#">Reviews</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-typed-dependencies"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Typed Dependencies</span></a>
+        <ul class="dropdown-menu top-menu-Typed-Dependencies" role="menu" aria-labelledby="menu-typed-dependencies">
+          <li><a class="dropdown-item" href="#">Typed Dependencies</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-candidates"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Candidates</span></a>
+        <ul class="dropdown-menu top-menu-Candidates" role="menu" aria-labelledby="menu-candidates">
+          <li><a class="dropdown-item" href="#">Candidates</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="menu-prototyping"
            role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Prototyping</span></a>
-        <ul class="dropdown-menu top-menu-Prototyping" role="menu"
-            aria-labelledby="prototypingDropdownMenuLink">
+        <ul class="dropdown-menu top-menu-Prototyping" role="menu" aria-labelledby="menu-prototyping">
           <li><a class="dropdown-item" href="#">Fixture Scripts</a></li>
         </ul>
       </li>
@@ -214,8 +289,14 @@ HTML
 
 # --- run ---------------------------------------------------------------------
 
+# A VIEWPORT TALL ENOUGH FOR THE MENU.  The fixture carries all 13 primary-menu rows the app emits — some
+# 780px of sidebar — and the sidebar is `overflow-y: auto` with the user menu pinned to its foot
+# (`margin-top: auto`).  On a short viewport the user block legitimately sits below the fold, so the
+# "pinned to its foot" assertion would fail for a reason that is not a layout bug.  1200px is a desktop
+# height, and the assertion then tests what it claims.
 UDD="$PWD/$DIR/chrome-profile"
-"$BROWSER" --headless=new --no-sandbox --disable-gpu --remote-debugging-port=0 \
+"$BROWSER" --headless=new --no-sandbox --disable-gpu --window-size=1400,1200 \
+  --remote-debugging-port=0 \
   --user-data-dir="$UDD" "file://$PWD/$DIR/fixture.html" > "$DIR/browser.log" 2>&1 &
 BROWSER_PID=$!
 trap 'kill $BROWSER_PID 2>/dev/null' EXIT

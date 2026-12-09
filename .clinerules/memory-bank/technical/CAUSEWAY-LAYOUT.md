@@ -57,7 +57,7 @@ which is why the check must be negative-tested after any edit.
   **class**, so it cannot see per-instance state).
 - Panel sizing: the extension's `D3Panel.css` sets `width:100%` + `min-height:400px` on
   `.d3GraphPanel`/`.d3GraphCanvas`; the SVG is `width:100%` of its container. Table-cell specifics
-  (teaser, hover popup) are in `.clinerules/d3-diagram.md`.
+  (teaser, hover popup) are in `.clinerules/memory-bank/technical/D3-DIAGRAM.md`.
 
 ## 4. View models (Causeway 4)
 
@@ -214,7 +214,7 @@ both used in this repo:
   each payload assembled lazily inside `ITab#getPanel` — the shown tab only).
 
 Only the selected tab's panel is in the DOM, so a panel that measures its container at init never sees a
-hidden one (see §8). What the payload then means is in `.clinerules/d3-diagram.md`.
+hidden one (see §8). What the payload then means is in `.clinerules/memory-bank/technical/D3-DIAGRAM.md`.
 
 
 ## 10. Taking over the page HEADER — the persistent left sidebar

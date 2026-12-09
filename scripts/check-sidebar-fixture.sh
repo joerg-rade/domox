@@ -18,6 +18,18 @@
 # `domox-*` class without this failing.  That is the deliberate boundary: the tokens the guard ignores
 # are the ones the app's own CSS never selects on.
 #
+# It ALSO compares the MENU SLUGS, which is a second, independent way the fixture can lie.  The fixture
+# carries one primary-menu row per entry, each tagged with the `top-menu-<Slug>` class the app emits (on
+# the row's sub-menu `<ul>`), and rule 5 of `domox.css` gives each slug a Font Awesome icon.  Those two
+# sets must be EQUAL, because a rule keyed on a slug no row carries is a DEAD RULE: it matches nothing,
+# styles nothing, and looks perfectly correct in the file.  That is exactly the bug this half exists for —
+# `top-menu-Other` (a slug Causeway emits only for an action left unassigned to a menu, which DoMoX never
+# produces) sat in the stylesheet where `top-menu-Prototyping` should have been, so the Prototyping row
+# had no icon.  Neither existing check could see it: `fa-icons.py --verify` proves a codepoint exists in
+# the shipped font (it did — nothing asked for it), and the render check only measures the rows the
+# fixture carries, so a rule whose slug NO row carries is never exercised at all.
+# `domox.css` is the rule side; the fixture's `<aside>` is the row side.
+#
 # Both sides are read the same way, and the `<aside>` open tag is anchored on `class="domox-sidebar"`
 # — a bash comment above the fixture (and the panel's own javadoc) says "<aside>" in PROSE, and
 # matching a bare `<aside>` would start the region at that line and sweep in everything after it.
@@ -28,16 +40,17 @@
 # check had on its first run: it silently lost the brand and one nav wrapper from the panel's token
 # list and reported drift that was not there.
 #
-# Instant, Maven-free, no browser: it reads two files.  Part of `check.sh --quick` (so the pre-commit
+# Instant, Maven-free, no browser: it reads three files.  Part of `check.sh --quick` (so the pre-commit
 # hook gets it) and of the CI mirror.
 #
 # Usage:  bash scripts/check-sidebar-fixture.sh
-# Exit:   0 the fixture matches the panel, 1 drifted (or the markup moved), 2 usage error.
+# Exit:   0 the fixture matches the panel and the slugs agree, 1 drifted (or the markup moved), 2 usage error.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 PANEL=domox-webapp/src/main/java/domox/webapp/config/DomoxHeaderPanel.html
 FIXTURE=scripts/verify-sidebar-render.sh
+CSS=domox-webapp/src/main/resources/static/css/domox.css
 
 for arg in "$@"; do
   case "$arg" in
@@ -48,7 +61,7 @@ for arg in "$@"; do
   esac
 done
 
-for f in "$PANEL" "$FIXTURE"; do
+for f in "$PANEL" "$FIXTURE" "$CSS"; do
   [ -f "$f" ] || { echo "    [SKIP] $f not found — nothing to compare"; exit 0; }
 done
 
@@ -60,6 +73,22 @@ done
 aside_tokens() {
   sed -n '/<aside[^>]*class="domox-sidebar"/,/<\/aside>/p' "$1" \
     | grep -oE 'domox-[A-Za-z0-9_-]+' || true
+}
+
+# The stylesheet's menu-slug rules, as the set of slugs they key on.  The `nav-link::before { content:`
+# filter is what keeps the extractor on the RULE lines: the comment block above rule 5 names slugs in
+# prose (`ul.top-menu-<Slug>`, `top-menu-Ontology-Diagrams`), and a looser pattern reads `<Slug>` back as
+# a slug that no row carries — a false FAIL on a healthy tree.
+css_menu_slugs() {
+  grep -E 'nav-link::before *\{ *content:' "$1" \
+    | grep -oE 'ul\.top-menu-[A-Za-z0-9-]+' | sed 's/^ul\.top-menu-//' | sort -u
+}
+
+# The slugs the fixture's rows carry, as a set.  Matched through `dropdown-menu top-menu-<Slug>` — the
+# shape the app emits — rather than a bare `top-menu-`, for the same reason: the fixture's own comment
+# block names `top-menu-<Slug>` and `top-menu-Other` in prose.
+fixture_menu_slugs() {
+  grep -oE 'dropdown-menu top-menu-[A-Za-z0-9-]+' "$1" | sed 's/.*top-menu-//' | sort -u
 }
 
 PANEL_TOKENS=$(aside_tokens "$PANEL")
@@ -76,22 +105,61 @@ if [ -z "$FIXTURE_TOKENS" ]; then
   exit 1
 fi
 
+STATUS=0
+
+# --- 1. the fixture's <aside> must be a copy of the panel's ------------------------------------------
 if [ "$PANEL_TOKENS" = "$FIXTURE_TOKENS" ]; then
   echo "    [OK]   the fixture's <aside> carries the panel's $(printf '%s\n' "$PANEL_TOKENS" | wc -l | tr -d ' ') domox-* class token(s), in order"
-  exit 0
+else
+  echo "    [FAIL] the sidebar render fixture has drifted from the panel markup — its <aside> must be a"
+  echo "           copy of the panel's, because it is what the geometry assertions are measured against."
+  echo
+  echo "      $PANEL  (the source of truth):"
+  printf '%s\n' "$PANEL_TOKENS" | sed 's/^/        /'
+  echo
+  echo "      $FIXTURE  (the fixture's hand copy):"
+  printf '%s\n' "$FIXTURE_TOKENS" | sed 's/^/        /'
+  echo
+  echo "    Edit the fixture's <aside> in $FIXTURE to match.  It may keep its own NON-project"
+  echo "    tokens (nav-item, dropdown-menu, …) — those are ignored — but a domox-* class may not be"
+  echo "    invented, renamed, dropped or reordered: a stale copy asserts the geometry of a page the app"
+  echo "    never renders, which is the failure this check exists to catch."
+  STATUS=1
 fi
 
-echo "    [FAIL] the sidebar render fixture has drifted from the panel markup — its <aside> must be a"
-echo "           copy of the panel's, because it is what the geometry assertions are measured against."
-echo
-echo "      $PANEL  (the source of truth):"
-printf '%s\n' "$PANEL_TOKENS" | sed 's/^/        /'
-echo
-echo "      $FIXTURE  (the fixture's hand copy):"
-printf '%s\n' "$FIXTURE_TOKENS" | sed 's/^/        /'
-echo
-echo "    Edit the fixture's <aside> in $FIXTURE to match.  It may keep its own NON-project"
-echo "    tokens (nav-item, dropdown-menu, …) — those are ignored — but a domox-* class may not be"
-echo "    invented, renamed, dropped or reordered: a stale copy asserts the geometry of a page the app"
-echo "    never renders, which is the failure this check exists to catch."
-exit 1
+# --- 2. every `top-menu-<Slug>` rule must name a row the fixture carries ------------------------------
+# Set equality, both directions, because the two failures are different bugs: a rule with no row is a
+# DEAD RULE (the Prototyping bug — `top-menu-Other` matched nothing), and a row with no rule is a menu
+# entry that silently has NO icon.  The fixture is the row side because it is the only offline copy of
+# what the live viewer emits; the render check then proves each of those rows really draws its glyph.
+CSS_SLUGS=$(css_menu_slugs "$CSS")
+FIXTURE_SLUGS=$(fixture_menu_slugs "$FIXTURE")
+DEAD=$(comm -23 <(printf '%s\n' "$CSS_SLUGS") <(printf '%s\n' "$FIXTURE_SLUGS"))
+ICONLESS=$(comm -13 <(printf '%s\n' "$CSS_SLUGS") <(printf '%s\n' "$FIXTURE_SLUGS"))
+
+if [ -z "$CSS_SLUGS" ]; then
+  echo "    [FAIL] no `.domox-sidebar-nav li:has(> ul.top-menu-…) > .nav-link::before { content: … }` rule"
+  echo "           found in $CSS — did rule 5's shape change?  Fix this check's extractor to match."
+  STATUS=1
+elif [ -z "$FIXTURE_SLUGS" ]; then
+  echo "    [FAIL] no `dropdown-menu top-menu-<Slug>` row found in $FIXTURE — the fixture is the row side"
+  echo "           of this comparison; without it every rule reads as dead."
+  STATUS=1
+elif [ -z "$DEAD" ] && [ -z "$ICONLESS" ]; then
+  echo "    [OK]   $CSS's $(printf '%s\n' "$CSS_SLUGS" | wc -l | tr -d ' ') menu-slug rule(s) name exactly the rows the fixture carries"
+else
+  echo "    [FAIL] the stylesheet's menu-slug rules and the fixture's rows disagree — one side is stale:"
+  [ -z "$DEAD" ] || { echo
+    echo "      in $CSS but on no fixture row (a DEAD RULE — nothing asks for it, so it styles nothing):"
+    printf '%s\n' "$DEAD" | sed 's/^/        top-menu-/'; }
+  [ -z "$ICONLESS" ] || { echo
+    echo "      a fixture row with no rule (the row would have NO icon):"
+    printf '%s\n' "$ICONLESS" | sed 's/^/        top-menu-/'; }
+  echo
+  echo "    A rule keyed on a slug the app never emits is invisible to every other check: the codepoint"
+  echo "    exists in the font, and no row asks for it.  Fix the slug in $CSS, or add the row to the"
+  echo "    fixture's <aside> in $FIXTURE if the app really does emit it (check the running viewer)."
+  STATUS=1
+fi
+
+exit $STATUS

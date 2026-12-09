@@ -1,5 +1,10 @@
 ### D3 domain-model diagrams (force-layout graph)
 
+**Read on demand — this is a REFERENCE, not steering.** It was a top-level `.clinerules/*.md` file (47 KB
+on every turn) until 2026-12; the pointer that opens it is in the repo map of `.clinerules/commands.md`.
+Each fact below is owned by the file named beside it, and the rules a session must not get wrong stay in
+the top-level files.
+
 **Design doc** → `docs/scratch_pad/D3_DIAGRAM.md`
 **UML layout — the measurements and tuning history behind the geometry rules below** → `docs/scratch_pad/UML_LAYOUT_GEOMETRY.md`
 **Causeway facts** (how `@D3Graph` is honoured, layout XML, view models) → `.clinerules/memory-bank/technical/CAUSEWAY-LAYOUT.md`
