@@ -290,7 +290,12 @@ navbar any more**; the sidebar is the page's only chrome, on every page. That bu
   `.domox-sidebar:has(input:checked) ~ #container { margin-left: 4rem }` offset — the same `~` sibling
   rule re-stated, not a second mechanism. **The collapsed state does not survive navigation** (no script
   means no storage): every page load starts expanded. Persisting it would take a session-scoped Wicket
-  model, not more CSS.
+  model, not more CSS. **One trap in the collapsed styling: a row's icon is not always outside the label
+  spans the rail hides.** The user row's `fa-user` glyph is wrapped in the `<span>` Causeway's own markup
+  puts around it (`<span wicket:id="userIcon">`), and `addUserName` renders that span exactly when the user
+  has no avatar — i.e. it is then the row's only icon. So the label rule must exempt a span that holds an
+  `<i>` (`> span:not(:has(> i))`), or the rail loses the icon with the labels and shows a blank user row
+  (2026-12).
 - **`causeway.no.header`** hides the whole panel (`onConfigure`, exactly as the viewer's `HeaderPanel`
   does), so the sidebar *and* its offset disappear together. On the **error page** the panel is still
   rendered but the sidebar container is `setVisible(false)` — that is why the offset rule is scoped
@@ -361,7 +366,12 @@ offset
 vanishes with the sidebar. It also drives the **collapse toggle** end to end — ticking the checkbox and
 re-measuring, which is exactly what a user's click does — asserting the toggle's placement at the brand
 row's far right, the expanded state, the rail (4rem, `#container` offset following it, labels hidden, no
-overflow, the glyph flipped to `f101`, every menu glyph still drawn) and the restore on a second tick.
+overflow, the glyph flipped to `f101`, every menu glyph still drawn — the primary rows' `::before` glyphs
+**and the user row's own icon**) and the restore on a second tick.  The user icon is asserted separately
+because it is the one icon a row keeps INSIDE a `<span>` — the avatar, or the `fa-user` glyph beside it when
+the user has no avatar — so a label rule written as a bare `> span` hides it together with the labels and the
+rail draws a **blank user row** (2026-12: seen in the app, and invisible to every check until the fixture
+carried that row's real markup, `<span><i class="fa fa-fw fa-user"></i></span>`).
 **That probe renders a HAND-COPIED fixture, so a second copy of the markup
 exists and can drift** — it did (2026-12: the fixture carried `primary`/`secondary` on two menu `<ul>`s the
 panel never emits), and nothing noticed, because the probe only checks geometry. `scripts/check-sidebar-fixture.sh`

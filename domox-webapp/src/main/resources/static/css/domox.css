@@ -624,7 +624,9 @@ td[class*="ContextSentence"] mark {
 
    In the collapsed rail the labels are hidden and the glyphs centred; the brand name cannot fit a
    4rem rail, so the brand link steps aside and the toggle becomes the whole top row.  The user menu
-   keeps its avatar (it is the one icon there).
+   keeps its icon — the avatar, or the `fa-user` glyph beside it when the user has no avatar (which is
+   the case here) — and the label rule below is careful not to hide that one: the glyph lives INSIDE a
+   `<span>`, so hiding a row's spans wholesale hides the row's only icon with it.
    --------------------------------------------------------------------------- */
 .domox-sidebar:has(input:checked) {
     /* the rail's width, and the value the popup's `left` reads (rule 4) */
@@ -653,7 +655,14 @@ td[class*="ContextSentence"] mark {
     padding-right: 0;
     text-align: center;
 }
-.domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link > span,
+/* the LABEL spans go — but NOT every `<span>` a row carries.  The user menu's icon is itself wrapped in a
+   `<span>` (`DomoxHeaderPanel.html`: `<span wicket:id="userIcon"><i class="fa fa-fw fa-user"></i></span>`),
+   and `DomoxHeaderPanel.addUserName` renders that span only when the user has NO avatar — so with no avatar
+   configured it is that row's ONLY icon, and a bare `> span` hid the icon together with the labels and left
+   a BLANK user row in the rail.  A label span holds TEXT, the icon wrapper holds an `<i>`: that is what
+   tells them apart here.  (`.userName` is named separately, so the row's label still goes even if the name
+   ever carries an inline icon of its own.) */
+.domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link > span:not(:has(> i)),
 .domox-sidebar:has(input:checked) .domox-sidebar-nav .nav-link > .userName {
     display: none;
 }
@@ -664,8 +673,9 @@ td[class*="ContextSentence"] mark {
 .domox-sidebar:has(input:checked) .domox-sidebar-nav .dropdown-toggle::after {
     display: none;
 }
-/* the avatar is the user menu's icon — keep it, and drop the gap that used to separate it from the
-   name (which is hidden above) */
+/* the avatar is one of the user menu's two possible icons — keep it, and drop the gap that used to
+   separate it from the name (which is hidden above).  The other one, the `fa-user` glyph, is kept by the
+   label rule's `:not(:has(> i))` above. */
 .domox-sidebar:has(input:checked) .domox-sidebar-nav .avatar {
     margin-right: 0;
 }

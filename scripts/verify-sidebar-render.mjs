@@ -172,6 +172,25 @@ const MEASURE = `(() => {
             display: getComputedStyle(m).display,
             items: items.length,
             lastItem: items.length ? box(items[items.length - 1]) : null }); })(),
+    // the USER menu's icon — the other half of what "icon-only rail" means, and the half that regressed.
+    // The row's icon is the avatar when the user has one, but with no avatar configured the panel's
+    // addUserName renders the <i class="fa fa-fw fa-user"> INSIDE a <span>, and the fixture is that case
+    // (no avatar): so this span is the row's ONLY icon, and rule 6's label rule used to hide it with the
+    // labels, leaving a blank row in the rail.  Measured, not assumed: the wrapper's own display + box,
+    // and the glyph its <i> actually draws.  (No backticks in this block — it is a template literal.)
+    userIcon: (() => {
+      const row = document.querySelector('.domox-sidebar-user .dropdown-toggle');
+      if (!row) return null;
+      const wrap = [...row.querySelectorAll(':scope > span')].find(s => s.querySelector('i'));
+      const i = wrap && wrap.querySelector('i');
+      const avatar = row.querySelector(':scope > .avatar');
+      return {
+        wrapDisplay: wrap ? getComputedStyle(wrap).display : null,
+        wrapBox: wrap ? box(wrap) : null,
+        avatarDisplay: avatar ? getComputedStyle(avatar).display : null,
+        glyph: i ? getComputedStyle(i, '::before').content : null,
+        family: i ? getComputedStyle(i, '::before').fontFamily : null };
+    })(),
     // the PROTOTYPING menu — the LAST dropdown row of the primary menu, and so the second row whose popup
     // rule re-anchors it (rule 4b: upward, by its own height, since its distance from the viewport's foot
     // is not a constant CSS can read).  protoRow is the row, so the check can assert the popup's bottom
@@ -520,6 +539,19 @@ check('the collapsed rail still draws each menu glyph',
     railTagged.length >= 2 && railTagged.every(r => isPua(r.content)
         && /Font Awesome 7 Free/.test(r.family) && r.weight === '900'),
     railTagged.map(r => `${r.slug}=${r.content}`).join(' | '));
+// ... and the USER menu's icon is the other half of that promise — the half that regressed.  Its icon is
+// wrapped in a `<span>` (the avatar, or the `fa-user` glyph beside it when the user has no avatar), so a
+// label rule that hides every `> span` hides the icon TOGETHER with the labels and the rail shows a blank
+// user row.  Assert the wrapper is still displayed AND still has a real box, and that the `<i>` inside it
+// draws a real glyph — the box is the part that fails when `display: none` is inherited from the rule.
+const railIcon = rail.userIcon || {};
+check('the collapsed rail still draws the USER menu\'s icon — the label rule must not swallow it',
+    !!railIcon.wrapBox && railIcon.wrapDisplay !== 'none'
+      && railIcon.wrapBox.w > 0 && railIcon.wrapBox.h > 0
+      && isPua(railIcon.glyph),
+    `span display=${railIcon.wrapDisplay}`
+      + ` box=${railIcon.wrapBox ? railIcon.wrapBox.w + 'x' + railIcon.wrapBox.h : 'none'}`
+      + ` glyph=${glyphOf(railIcon.glyph)} family=${railIcon.family}`);
 
 // --- 5e. in the rail, the same popup — its `left` now reads the rail's width -------------------
 // The popup is identical in both sidebar states (rule 4); what changes is only its `left` edge, which

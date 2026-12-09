@@ -274,9 +274,16 @@ cat >> "$DIR/fixture.html" <<'HTML'
 
   <nav class="domox-sidebar-nav-wrap domox-sidebar-user" role="navigation">
     <ul class="domox-sidebar-nav tertiary">
+      <!-- The panel renders this row's icon INSIDE a <span> (DomoxHeaderPanel.html:
+           <span wicket:id="userIcon"><i class="fa fa-fw fa-user"></i></span>), and `addUserName` shows that
+           span only when the user has NO avatar — so with no avatar configured this span IS the row's only
+           icon, and it is the shape rule 6's label-hiding must not swallow.  Copied here in that form (no
+           avatar), because that is the case a bare `> span` broke: the rail drew a blank user row. -->
       <li class="nav-item dropdown">
         <a href="#" class="nav-link dropdown-toggle" id="tertiaryDropdownMenuLink" role="button"
-           data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">sven</a>
+           data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span><i
+             class="fa fa-fw fa-user"></i></span><span class="userName">sven</span><span
+             class="caret"></span></a>
         <ul class="dropdown-menu" role="menu" aria-labelledby="tertiaryDropdownMenuLink">
           <li><a class="dropdown-item" href="#">About</a></li>
           <li><a class="dropdown-item" href="#">Switch theme</a></li>
