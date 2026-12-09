@@ -619,4 +619,45 @@ td[class*="ContextSentence"] mark {
 /* the collapsed rail's sub-menu needs no rule of its own any more: the popup (rule 4) is the same in
    both states, and only its `left` edge moves — because it reads the sidebar's width (rule 6). */
 
+/* ---------------------------------------------------------------------------
+   7. The sign-in (login) page: the sidebar's own brand block, over the whole canvas.
 
+   The unauthenticated page is the first thing a user sees, so it is dressed as the
+   product rather than as a bare form: the canvas is the same blueprint blue as the
+   sidebar (#004182, the "Rich CyanoType Paper" value named at the top of this file) and
+   the brand is the same logo the header uses (rule 2a), shown large.  The logo is drawn
+   in white — its paths carry `fill:#ffffff` — which is why the blue canvas is what makes
+   it visible at all: on Bootstrap's default white body it renders invisible.
+
+   SCOPING.  `:has()` is used for the same reason rule 5 and rule 6 use it: CSS cannot
+   select a page by URL, and the login form's Wicket-generated id (`signInForm<autoIndex>`,
+   e.g. `signInForm1`) is the ONE marker unique to this page.  The register and
+   password-reset pages share this page's whole layout — `AccountManagementPageAbstract`
+   gives all three `.accountManagementPanel`, `.jumbotron` and `.headerContainer` — so a
+   rule keyed on any of those would repaint those pages too.
+
+   The `<h1 class="applicationName">` needs no rule here: Causeway hides it itself once
+   `causeway.viewer.common.application.brand-logo-signin` is set (BrandingUiModel.getName()
+   is empty while a logo href is present), so the header holds the logo and nothing else.
+   --------------------------------------------------------------------------- */
+body:has(form[id^="signInForm"]) {
+    background-color: #004182;   /* the sidebar's own blueprint blue (rule 1) */
+}
+/* The logo, large.  The SVG is 74.289856pt x 36pt (about 99px x 48px) intrinsic, so
+   `max-height` would leave it at its natural size — a max can only ever shrink, never grow
+   (which is why the header's own 2rem max-height rule, rule 2a, is enough there).  A fixed
+   height scales it up instead, and the viewBox keeps the 2.06:1 ratio with `width: auto`. */
+body:has(form[id^="signInForm"]) .headerContainer img {
+    height: 6rem;                /* 3x the header's 2rem */
+    width: auto;
+}
+/* The form keeps the white card Causeway intends for it.  `WicketSignInPage.css` defines
+   `.loginPanel { background-color:#FFFFFF; padding:20px; border-radius:4px }`, but Causeway
+   does not link that stylesheet into this page — it is not among the page's <link>s — so on
+   the default white canvas the panel's dark labels (#46423C) were legible by accident.  On
+   the blue canvas they are not, so the card is drawn here. */
+body:has(form[id^="signInForm"]) .loginPanel {
+    background-color: #FFFFFF;
+    padding: 1.25rem;
+    border-radius: .25rem;
+}

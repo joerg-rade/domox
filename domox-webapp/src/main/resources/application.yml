@@ -45,6 +45,7 @@ causeway:
       application:
         about: DoMoX
         brand-logo-header: images/domox_logo_48.svg
+        brand-logo-signin: images/domox_logo_48.svg
         favicon-url: images/favicon.png
         name: DoMoX
         version: @project.version@
