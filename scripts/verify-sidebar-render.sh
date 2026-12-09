@@ -81,10 +81,33 @@ cp "$CSS" "$DIR/domox.css"
 unzip -p "$BS_JAR" 'META-INF/resources/webjars/bootstrap/*/css/bootstrap.css' > "$DIR/bootstrap.css"
 unzip -p "$BS_JAR" 'META-INF/resources/webjars/bootstrap/*/js/bootstrap.bundle.min.js' > "$DIR/bootstrap.bundle.min.js"
 
+# The sidebar's menu icons are Font Awesome glyphs, so the fixture has to load the font the viewer
+# itself loads (PageAbstract → FontAwesomeCssReferenceWkt → the webjar's css/all.min.css).  Without it
+# a `::before` still COMPUTES to the right content/family — the icon rules would pass every
+# computed-style assertion while every glyph on the page was a tofu box, which is the exact failure
+# this check exists to catch.  Optional: when the webjar is absent the link is not emitted and
+# verify-sidebar-render.mjs reports the font as unchecked rather than failing.
+FA_CSS=""
+FA_JAR="$(ls -1 "$M2"/org/webjars/font-awesome/*/font-awesome-*.jar 2>/dev/null | grep -vE '(-sources|-tests|-javadoc)\.jar$' | sort -V | tail -1)"
+if [ -n "$FA_JAR" ]; then
+  # all.min.css reaches its fonts as `../webfonts/<file>`, so the two keep that relative layout here
+  mkdir -p "$DIR/fa/css" "$DIR/fa/webfonts"
+  unzip -p "$FA_JAR" 'META-INF/resources/webjars/font-awesome/*/css/all.min.css' > "$DIR/fa/css/all.min.css"
+  unzip -p "$FA_JAR" 'META-INF/resources/webjars/font-awesome/*/webfonts/fa-solid-900.woff2' \
+      > "$DIR/fa/webfonts/fa-solid-900.woff2"
+  FA_CSS=1
+fi
+
 cat > "$DIR/fixture.html" <<'HTML'
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>sidebar render</title>
 <link rel="stylesheet" href="bootstrap.css">
 <link rel="stylesheet" href="domox.css">
+HTML
+# Font Awesome, only when its webjar was unpacked above — it is what the sidebar's menu icons are
+# drawn with (the viewer loads the same stylesheet on every page), so its absence would make every
+# glyph a tofu box that the computed-style assertions alone cannot see.
+[ -z "$FA_CSS" ] || echo '<link rel="stylesheet" href="fa/css/all.min.css">' >> "$DIR/fixture.html"
+cat >> "$DIR/fixture.html" <<'HTML'
 </head><body>
 <!--
   Faithfulness note.  The two things reproduced here are the ones the sidebar's geometry depends on:
@@ -106,6 +129,15 @@ cat > "$DIR/fixture.html" <<'HTML'
     `secondary`, which the panel never emits; the `tertiary` on the user menu IS kept, because the
     panel's own markup carries it.
 
+  * the `top-menu-<Slug>` classes on the three dropdown sub-menus are the slugs the LIVE app emits (read
+    off the running viewer), and they are what the sidebar's FontAwesome icon rules key on — see rule 5
+    of domox.css.  They are the fixture's own, not the panel's markup: Wicket builds them in
+    ServiceActionsPanel, so check-sidebar-fixture.sh ignores them (it compares `domox-*` tokens only).
+    One row is deliberately left WITHOUT a slug, as the control that no icon is invented for it.
+    `top-menu-Prototyping` is here because it is the one slug the stylesheet used to MISS: it carried a
+    rule for `top-menu-Other` instead, a slug the app emits only when an action is left unassigned to a
+    menu — dead in DoMoX, where every action is assigned — so the Prototyping row had no icon at all.
+
   Deliberately NOT included: the viewer's own bootstrap-overrides-all-v2.css (its one relevant rule
   is `#container { padding: 0 }`, which cannot move an x position) and its simple-sidebar.css
   (`body { overflow-x: hidden }` would MASK the overflow this check exists to catch — the container's
@@ -120,22 +152,38 @@ cat > "$DIR/fixture.html" <<'HTML'
     <ul class="domox-sidebar-nav">
       <li class="nav-item dropdown">
         <a href="#" class="nav-link dropdown-toggle" id="primaryDropdownMenuLink"
-           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Model</a>
-        <ul class="dropdown-menu" aria-labelledby="primaryDropdownMenuLink">
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Corpora</span></a>
+        <ul class="dropdown-menu top-menu-Corpora" role="menu" aria-labelledby="primaryDropdownMenuLink">
           <li><a class="dropdown-item" href="#">Corpus</a></li>
           <li><a class="dropdown-item" href="#">Candidates</a></li>
           <li><a class="dropdown-item" href="#">Domain models</a></li>
         </ul>
       </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="secondaryDropdownMenuLink"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Ontology Diagrams</span></a>
+        <ul class="dropdown-menu top-menu-Ontology-Diagrams" role="menu"
+            aria-labelledby="secondaryDropdownMenuLink">
+          <li><a class="dropdown-item" href="#">Open UML diagram</a></li>
+        </ul>
+      </li>
+      <li class="nav-item dropdown">
+        <a href="#" class="nav-link dropdown-toggle" id="prototypingDropdownMenuLink"
+           role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Prototyping</span></a>
+        <ul class="dropdown-menu top-menu-Prototyping" role="menu"
+            aria-labelledby="prototypingDropdownMenuLink">
+          <li><a class="dropdown-item" href="#">Fixture Scripts</a></li>
+        </ul>
+      </li>
       <li class="list-separator"></li>
       <li class="list-section-label"><span class="sectionLabel">Analysis</span></li>
-      <li class="nav-item"><a class="nav-link" href="#">Diagrams</a></li>
+      <li class="nav-item"><a class="nav-link" href="#"><span>Diagrams</span></a></li>
     </ul>
   </nav>
 
   <nav class="domox-sidebar-nav-wrap" role="navigation">
     <ul class="domox-sidebar-nav">
-      <li class="nav-item"><a class="nav-link" href="#">About</a></li>
+      <li class="nav-item"><a class="nav-link" href="#"><span>About</span></a></li>
     </ul>
   </nav>
 

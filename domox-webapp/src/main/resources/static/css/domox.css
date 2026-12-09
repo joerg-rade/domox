@@ -409,4 +409,42 @@ td[class*="ContextSentence"] mark {
     margin-right: .5rem;
 }
 
+/* 5. A Font Awesome icon on each of the primary menu's top-level rows.
+      Wicket emits the menu's slug as a class on the row's SUB-MENU `<ul>` — `top-menu-<Slug>`, built by
+      `ServiceActionsPanel` through `Wkt.cssNormalize`, which strips punctuation and turns each space
+      into a hyphen while PRESERVING CASE, so the slugs are `top-menu-Ontology-Diagrams`,
+      `top-menu-Rule-Matches`, `top-menu-Typed-Dependencies`.  The `<ul>` is a following SIBLING of the
+      row's `<a>`, both children of the row's `<li>`, so the row is reachable as
+      `li:has(> ul.top-menu-<Slug>)` — `:has()` because a sibling cannot be selected forwards in CSS.
+      The viewer never renders the menu model's own `cssClassFa`, so CSS is the only layer that can put
+      an icon here, and the `<a>`'s `::before` is the only place in it.
+
+      Each row below carries ONLY its `content` and the FontAwesome name that codepoint was read from,
+      so `scripts/fa-icons.py --verify` can re-read every one of them out of the bundled webjar and FAIL
+      on a stale or typo'd codepoint — which otherwise renders as a tofu box with every other check
+      green (see .clinerules/memory-bank/technical/FONTAWESOME.md).  The icon is INHERITED from the row,
+      so it takes the row's own colour and recolours with `.nav-link:hover` above. */
+.domox-sidebar-nav li:has(> ul[class*="top-menu-"]) > .nav-link::before {
+    font-family: "Font Awesome 7 Free";   /* the family the viewer's own css/all.min.css declares */
+    font-weight: 900;                     /* the SOLID face — the only one these codepoints live in */
+    font-style: normal;
+    display: inline-block;
+    width: 1.25em;
+    margin-right: .5rem;
+    text-align: center;
+}
+.domox-sidebar-nav li:has(> ul.top-menu-Corpora) > .nav-link::before { content: "\f02d"; }  /* fa-book */
+.domox-sidebar-nav li:has(> ul.top-menu-Ontology-Diagrams) > .nav-link::before { content: "\f542"; }  /* fa-diagram-project */
+.domox-sidebar-nav li:has(> ul.top-menu-Sub-Domains) > .nav-link::before { content: "\f0e8"; }  /* fa-sitemap */
+.domox-sidebar-nav li:has(> ul.top-menu-Documents) > .nav-link::before { content: "\f15c"; }  /* fa-file-lines */
+.domox-sidebar-nav li:has(> ul.top-menu-Rule-Matches) > .nav-link::before { content: "\f24e"; }  /* fa-scale-balanced */
+.domox-sidebar-nav li:has(> ul.top-menu-Corpus-Ingestion) > .nav-link::before { content: "\f56f"; }  /* fa-file-import */
+.domox-sidebar-nav li:has(> ul.top-menu-Model-Synthesis) > .nav-link::before { content: "\e2ca"; }  /* fa-wand-magic-sparkles */
+.domox-sidebar-nav li:has(> ul.top-menu-Sentences) > .nav-link::before { content: "\f1dd"; }  /* fa-paragraph */
+.domox-sidebar-nav li:has(> ul.top-menu-Domain-Models) > .nav-link::before { content: "\f1b3"; }  /* fa-cubes */
+.domox-sidebar-nav li:has(> ul.top-menu-Reviews) > .nav-link::before { content: "\f46c"; }  /* fa-clipboard-check */
+.domox-sidebar-nav li:has(> ul.top-menu-Typed-Dependencies) > .nav-link::before { content: "\f6ff"; }  /* fa-network-wired */
+.domox-sidebar-nav li:has(> ul.top-menu-Candidates) > .nav-link::before { content: "\f0ae"; }  /* fa-list-check */
+.domox-sidebar-nav li:has(> ul.top-menu-Prototyping) > .nav-link::before { content: "\f7d9"; }  /* fa-screwdriver-wrench */
+
 

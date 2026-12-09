@@ -68,6 +68,12 @@ for (let i = 0; i < 40; i++) {
     await sleep(250);
 }
 
+// The menu icons below are glyphs from the bundled Font Awesome webjar, so the font has to be IN the
+// document before its presence can be checked.  Ask for it explicitly and let it settle: a `::before`
+// whose family never loaded still COMPUTES to the right content/family, so `document.fonts.check`
+// below is the only thing here that can tell "the glyph is drawn" from "a tofu box is drawn".
+await evaluate(`document.fonts.load('900 16px "Font Awesome 7 Free"')`);
+await sleep(500);
 
 // ---- measurement ------------------------------------------------------------
 
@@ -107,7 +113,28 @@ const MEASURE = `(() => {
         inlinePosition: menu.style.position || '' }) : null,
     sidebarIsBodyChild: !!aside && aside.parentElement === document.body,
     containerIsBodyChild: !!container && container.parentElement === document.body,
-    sidebarPrecedesContainer: precedes(aside, container)
+    sidebarPrecedesContainer: precedes(aside, container),
+    // one entry per primary-menu row, carrying what its ::before COMPUTED to — including the rows
+    // the icon rule does NOT match, because "no glyph is invented for an untagged row" is half of what
+    // this check asserts (the fixture keeps untagged rows as that control).  slug = the top-menu-<Slug>
+    // class of the row's sub-menu, '' when it has none; iconAndGap = how far the label is pushed right
+    // of the link's own left edge, i.e. the link's padding PLUS the glyph's width and margin when there
+    // is one — measured rather than assumed, so a rule that sets a width but draws nothing still shows.
+    menuIcons: [...document.querySelectorAll('.domox-sidebar-nav > li')].map(li => {
+      const a = li.querySelector(':scope > .nav-link');
+      if (!a) return null;
+      const sub = li.querySelector(':scope > ul');
+      const label = a.querySelector('span');
+      const before = getComputedStyle(a, '::before');
+      return {
+        slug: sub ? [...sub.classList].filter(c => c.indexOf('top-menu-') === 0).join(' ') : '',
+        content: before.content, family: before.fontFamily, weight: before.fontWeight,
+        iconAndGap: label ? Math.round(label.getBoundingClientRect().left
+                                       - a.getBoundingClientRect().left) : null
+      };
+    }).filter(Boolean),
+    faLinked: !!document.querySelector('link[href="fa/css/all.min.css"]'),
+    fontLoaded: document.fonts.check('900 16px "Font Awesome 7 Free"')
   });
 })()`;
 
@@ -205,6 +232,57 @@ if (opened.menu) {
         opened.menu.x >= opened.sidebar.x && opened.menu.right <= opened.sidebar.right,
         `menu ${opened.menu.x}..${opened.menu.right} vs sidebar`
         + ` ${opened.sidebar.x}..${opened.sidebar.right}`);
+}
+
+// --- 5b. a Font Awesome icon on each tagged menu row -------------------------
+// The icon is a `::before` on the row's own <a>, keyed on the `top-menu-<Slug>` class Wicket puts on
+// the row's SUB-MENU <ul> (see rule 5 of domox.css).  Nothing in the Java can express it — the viewer
+// ignores the menu model's cssClassFa — so this fixture is the only place the assembled result is
+// measured, and the only place a rule that COMPUTES correctly but draws a tofu box can be caught.
+const icons = page.menuIcons || [];
+// a `::before` with a glyph computes to the string `"<char>"` — three characters, quoted.  Read the
+// code point back out and range-check it rather than comparing serializations: a Private-Use-Area
+// code point is what a FontAwesome glyph IS, and one outside the PUA is a literal the font lacks.
+const glyphOf = c => (typeof c === 'string' && c.length === 3 && c[0] === '"' && c[2] === '"')
+    ? c.charCodeAt(1).toString(16) : '';
+const isPua = c => { const n = parseInt(glyphOf(c), 16); return n >= 0xe000 && n <= 0xf8ff; };
+const tagged = icons.filter(r => r.slug);
+const plain = icons.filter(r => !r.slug && r.iconAndGap !== null);
+console.log('  menu icons: ' + JSON.stringify(icons));
+
+check('every menu row carrying a `top-menu-<Slug>` sub-menu draws a Font Awesome glyph',
+    tagged.length >= 2 && tagged.every(r => isPua(r.content)
+        && /Font Awesome 7 Free/.test(r.family) && r.weight === '900'),
+    tagged.map(r => `${r.slug}=${r.content} / ${r.family} / ${r.weight}`).join(' | '));
+check('a menu row with no `top-menu-<Slug>` sub-menu draws NO glyph (nothing is invented for it)',
+    plain.length >= 1 && plain.every(r => !isPua(r.content)),
+    plain.map(r => `"${r.content}"`).join(' '));
+// The three slugs the fixture carries, against the codepoints rule 5 assigns them.  This is the
+// END-TO-END sample; `scripts/fa-icons.py --verify` owns the full 13-row map and re-reads every
+// codepoint out of the webjar, so a stale one is caught there — and a change to these three is caught
+// here, in the rendered page, rather than only in the stylesheet.  Prototyping is the row whose rule
+// the stylesheet was missing (it had `top-menu-Other`, a slug DoMoX never emits), so it is asserted
+// here as well as in the stylesheet: this is what proves the new rule matches a real row.
+check('the three sample slugs draw their own, DIFFERENT codepoints',
+    tagged.some(r => r.slug === 'top-menu-Corpora' && glyphOf(r.content) === 'f02d')
+      && tagged.some(r => r.slug === 'top-menu-Ontology-Diagrams' && glyphOf(r.content) === 'f542')
+      && tagged.some(r => r.slug === 'top-menu-Prototyping' && glyphOf(r.content) === 'f7d9'),
+    tagged.map(r => `${r.slug}=${glyphOf(r.content)}`).join(' '));
+// The glyph occupies real space and pushes the label right — by the same amount on every tagged row,
+// and by none on an untagged one.  The expected delta is the rule's own `width: 1.25em` +
+// `margin-right: .5rem`, i.e. 1.75rem: `em` resolves against the link's font size and `rem` against
+// the root, both 16px here, so the two agree.
+const untaggedGap = plain.length ? plain[0].iconAndGap : null;
+const wantGap = Math.round(1.75 * page.rootPx);
+check('the glyph pushes the label right by its own width plus its gap, and only where it is drawn',
+    untaggedGap !== null && tagged.length > 0
+      && tagged.every(r => r.iconAndGap - untaggedGap === wantGap),
+    `tagged=[${tagged.map(r => r.iconAndGap).join(',')}] untagged=${untaggedGap} want +${wantGap}px`);
+if (page.faLinked) {
+    check('the Font Awesome font the icons are drawn with actually loaded (a missing one is a tofu box)',
+        page.fontLoaded, `document.fonts.check = ${page.fontLoaded}`);
+} else {
+    console.log('  [SKIP] no font-awesome webjar in the local repository — glyph SHAPE left unchecked');
 }
 
 // --- 6. and with no sidebar, nothing is offset -------------------------------
