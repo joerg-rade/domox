@@ -99,7 +99,10 @@ const MEASURE = `(() => {
   return JSON.stringify({
     rootPx, innerWidth: window.innerWidth, innerHeight: window.innerHeight,
     docScrollWidth: document.documentElement.scrollWidth,
-    navbarCount: document.querySelectorAll('.domox-topbar, .navbar-expand-md').length,
+    // a TOP navbar — the thing the sidebar replaced.  The :not(.fixed-bottom) is load-bearing: the
+    // page FOOTER is also a navbar navbar-expand-md, so without it the footer added below would read
+    // as a top navbar left behind and fail the assertion that the sidebar is the page's only chrome.
+    navbarCount: document.querySelectorAll('.domox-topbar, .navbar-expand-md:not(.fixed-bottom)').length,
     // the collapse / expand toggle in the brand row, and the two computed facts the collapsed rail
     // is asserted through: whether the brand link and the label spans are hidden, and which glyph the
     // toggle's <i> currently draws (it flips between fa-angles-left and fa-angles-right, rule 6).
@@ -126,6 +129,13 @@ const MEASURE = `(() => {
         brand: at(0), primary: at(1), secondary: at(2), user: at(3) }) : null,
     container: container ? Object.assign(box(container), {
         marginLeft: getComputedStyle(container).marginLeft }) : null,
+    // the page FOOTER — Causeway's FooterPanel, a navbar fixed-bottom INSIDE #container.  fixed
+    // positions it against the viewport, so #container's own offset never moved it: rule 2d restates
+    // the offset as left.  Both the measured edge (x) and the computed left are read, so a rule
+    // that sets the property without moving the box cannot pass.
+    footer: (() => { const f = container && container.querySelector('.navbar.fixed-bottom');
+      return f ? Object.assign(box(f), { position: getComputedStyle(f).position,
+        left: getComputedStyle(f).left, zIndex: getComputedStyle(f).zIndex }) : null; })(),
     menu: menu ? Object.assign(box(menu), {
         position: getComputedStyle(menu).position,
         display: getComputedStyle(menu).display,
@@ -309,6 +319,24 @@ check('#container is offset by exactly the sidebar width',
 check('#container does not overflow the viewport',
     page.container.right <= page.innerWidth + 1 && page.docScrollWidth <= page.innerWidth + 1,
     `right=${page.container.right} scrollWidth=${page.docScrollWidth} viewport=${page.innerWidth}`);
+
+// --- 4a. the page FOOTER tracks the sidebar too, so the two never overlap ----------
+// Causeway's FooterPanel is a `navbar fixed-bottom` INSIDE #container (PageAbstract.html).  `fixed`
+// positions it against the VIEWPORT, so #container's own margin-left never moved it: it spanned the
+// whole viewport and — sitting above the sidebar — painted over the user menu pinned to the sidebar's
+// foot (rule 2b).  Rule 2d restates the offset as `left`, the one thing a fixed box cannot inherit
+// from its container.  Asserted on the MEASURED edge against the sidebar's, because that is the overlap
+// the user sees; the computed `left` is printed for diagnosis.
+check('the fixed page footer is present (Causeway\'s FooterPanel)',
+    !!page.footer && page.footer.position === 'fixed',
+    page.footer ? `position=${page.footer.position} left=${page.footer.left} x=${page.footer.x}`
+                : 'no .navbar.fixed-bottom inside #container');
+check('the footer starts at the sidebar\'s right edge',
+    !!page.footer && Math.abs(page.footer.x - page.sidebar.right) <= 1,
+    page.footer ? `footer x=${page.footer.x} vs sidebar right=${page.sidebar.right}` : 'no footer');
+check('and the footer box does NOT intersect the sidebar box (no overlap)',
+    !!page.footer && page.footer.x >= page.sidebar.right,
+    page.footer ? `footer left=${page.footer.x} sidebar right=${page.sidebar.right}` : 'no footer');
 
 // --- 5. the sub-menu POPS OUT over the page (full-width sidebar) -------------
 // The menu is forced out of the sidebar with `position: fixed` (rule 4) in BOTH sidebar states: an
@@ -529,6 +557,13 @@ check('the collapsed rail hides the labels (the brand name and every menu row)',
 check('the collapsed rail does not overflow the viewport either',
     rail.container.right <= rail.innerWidth + 1 && rail.docScrollWidth <= rail.innerWidth + 1,
     `right=${rail.container.right} scrollWidth=${rail.docScrollWidth} viewport=${rail.innerWidth}`);
+// the footer is the third number in this kept-in-step set — the rail's width, the page's offset and the
+// footer's `left` — so collapsing must carry it along, or the bar would end up under the rail while the
+// page had already moved out of its way (rule 2d, restated for the rail alongside rule 6).
+check('the footer follows the RAIL too — its left edge lands on the rail\'s right edge',
+    !!rail.footer && Math.abs(rail.footer.x - rail.sidebar.right) <= 1
+      && rail.footer.x >= rail.sidebar.right,
+    rail.footer ? `footer x=${rail.footer.x} vs rail right=${rail.sidebar.right}` : 'no footer');
 check('the toggle now points the other way — back at the expanded sidebar',
     glyphOf(rail.toggle.glyph) === 'f101',   // fa-angles-right
     `glyph=${glyphOf(rail.toggle.glyph)}`);
@@ -642,6 +677,11 @@ await sleep(100);
 const bare = await measure();
 check('with no sidebar the page is not offset',
     bare.container.x === 0, `container x=${bare.container.x}`);
+// the footer's offset is scoped to the sidebar's own sibling rule, so it must vanish with the sidebar —
+// there is no second mechanism to fall out of step, which is what gives `causeway.no.header` a full page
+check('and the footer is full width again — its offset vanished with the sidebar',
+    !!bare.footer && bare.footer.x === 0,
+    bare.footer ? `footer x=${bare.footer.x}` : 'no footer');
 
 if (failures.length) {
     console.error(`\nSIDEBAR RENDER CHECK FAILED (${failures.length}): ${failures.join('; ')}`);

@@ -300,6 +300,39 @@ cat >> "$DIR/fixture.html" <<'HTML'
       <h1>Pet</h1><p>A page body, so the container has real content to be laid out around.</p>
     </div></div></div></div>
   </div></div>
+
+  <!--
+    Causeway's FooterPanel — copied from FooterPanel.html, and placed where PageAbstract.html puts it:
+    INSIDE #container (its `footer` placeholder is a child of the `#container` div, not a body-level
+    sibling).  This is the element the sidebar's `~ #container` offset could NOT reach: the navbar is
+    `fixed-bottom`, i.e. `position: fixed`, so it is positioned against the VIEWPORT and #container's
+    own margin-left never moved it.  It therefore spanned the whole viewport and — sitting above the
+    sidebar — painted over the user menu pinned to the sidebar's foot.  Rule 2d of domox.css restates
+    the offset as `left` on this box; the render check asserts the bar's left edge lands on the
+    sidebar's right edge in BOTH states and that the two boxes do not intersect.  Only the classes
+    the CSS keys on (`navbar`, `fixed-bottom`) matter here; the inner chrome is Causeway's.
+  -->
+  <footer>
+    <nav class="navbar navbar-expand-md fixed-bottom navbar-light bg-light" role="navigation">
+      <div class="container-fluid">
+        <div class="navbar-footer">
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+            data-bs-target="#navbar-collapse-footer" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+        </div>
+        <div class="collapse navbar-collapse navbar-wrap" id="navbar-collapse-footer">
+          <form class="navbar-nav form-inline"><span></span></form>
+          <ul class="navbar-nav mr-auto"></ul>
+          <span class="navbar-text"><span class="powered-by">Credits:</span></span>
+          <ul class="navbar-nav">
+            <li class="nav-item"><a class="nav-link" tabindex="-1" href="#"><span class="creditName">Causeway</span></a></li>
+            <li class="nav-item"><a id="aboutLink" class="nav-link" tabindex="-1" href="#"><span class="aboutMessage">About</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+  </footer>
 </div>
 
 <script src="bootstrap.bundle.min.js"></script>

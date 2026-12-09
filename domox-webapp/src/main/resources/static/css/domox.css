@@ -382,6 +382,28 @@ td[class*="ContextSentence"] mark {
     white-space: nowrap;
 }
 
+/* 2d. The page FOOTER — the second element that has to track the sidebar's width, and the one the
+       `~ #container` offset could not reach.  Causeway's FooterPanel renders
+       `<footer><nav class="navbar navbar-expand-md fixed-bottom navbar-light bg-light">` INSIDE
+       #container (PageAbstract.html), and `.fixed-bottom` is `position: fixed; left: 0; right: 0;
+       bottom: 0; z-index: 1030`: a fixed box is positioned against the VIEWPORT, so #container's own
+       left margin never moved it.  It therefore spanned the whole viewport and — being above the
+       sidebar (z-index 1020) — painted OVER the sidebar's foot, which is exactly where the user menu
+       is pinned (rule 2b): the bar sat on the user row.  So the offset is restated here as `left`,
+       and ONLY `left`: the right edge stays on the viewport's own right edge and the bar keeps
+       reaching the bottom of the window.
+       `15rem` is rule 2's number, restated for the same reason rule 2 restates rule 1's — a custom
+       property cannot travel sideways to a sibling, and here not even to a descendant, because the
+       fixed box's containing block is the viewport rather than #container.  The value puts the
+       footer's left edge and the sidebar's right edge on the SAME line, so the two never overlap, and
+       rule 6 restates it for the rail.  The selector hangs off the same `~` sibling rule as rule 2, so
+       it exists exactly while the sidebar does: with `causeway.no.header` there is no sidebar and the
+       footer is full width again.  scripts/verify-sidebar-render.sh asserts the footer's left edge
+       against the sidebar's right edge in BOTH states, and that the two boxes do not intersect. */
+.domox-sidebar ~ #container .navbar.fixed-bottom {
+    left: 15rem;
+}
+
 /* 3. The primary menu, laid out vertically.  The vertical padding is a NAMED value because it is also
       the gap under the user menu's last row, which rule 4a anchors that popup's bottom edge to — so it
       is declared on the sidebar (rule 1) and read in both places rather than written twice. */
@@ -635,6 +657,12 @@ td[class*="ContextSentence"] mark {
 }
 .domox-sidebar:has(input:checked) ~ #container {
     margin-left: 4rem;
+}
+/* …and the fixed page footer follows it (rule 2d).  This is the third number in the same kept-in-step
+   set — the rail's width, the page's offset and the footer's `left` — so the footer cannot end up
+   under the rail while the page has already moved out of its way. */
+.domox-sidebar:has(input:checked) ~ #container .navbar.fixed-bottom {
+    left: 4rem;
 }
 
 /* the brand name cannot fit the rail: hide the link, so the toggle fills the row on its own */

@@ -273,6 +273,22 @@ navbar any more**; the sidebar is the page's only chrome, on every page. That bu
   margin runs past the body's right edge. The viewer hides that with `body { overflow-x: hidden }`, so
   the symptom is **clipped content**, not a scrollbar — which is why the guardrail asserts the
   container's right edge rather than looking for a scrollbar.
+- **The page FOOTER is the second thing that has to track the sidebar, and the one the `~ #container`
+  offset could NOT reach (rule 2d).** Causeway's `FooterPanel` renders
+  `<footer><nav class="navbar navbar-expand-md fixed-bottom …">`, and `PageAbstract.html` places that
+  `<footer>` **inside `#container`**. `.fixed-bottom` is `position: fixed; left: 0; right: 0; bottom: 0`
+  — a fixed box is positioned against the **viewport**, so `#container`'s own `margin-left` never moved
+  it: the bar spanned the whole viewport and, sitting above the sidebar (`z-index` 1030 vs the sidebar's
+  1020), painted **over the sidebar's foot**, exactly where the user menu is pinned (rule 2b). So the
+  offset is restated as **`left`** on `.domox-sidebar ~ #container .navbar.fixed-bottom` (and, for the
+  rail, `:has(input:checked) ~ #container .navbar.fixed-bottom { left: 4rem }`), which puts the footer's
+  left edge and the sidebar's right edge on the **same line**. Only `left` is set — the right edge stays
+  on the viewport's and the bar keeps reaching the window's bottom. `15rem`/`4rem` are rules 2/6's
+  numbers restated for the same reason rule 2 restates rule 1's: a custom property cannot travel
+  sideways to a sibling, and here not even to a descendant, because the fixed box's containing block is
+  the viewport rather than `#container`. The selector hangs off the same `~` sibling rule as the page
+  offset, so with `causeway.no.header` the footer is full width again — one mechanism, no second rule to
+  fall out of step.
 - **Ids must avoid the viewer's own `#sidebar-wrapper` / `#wrapper`** — those belong to Causeway's
   slide-out action-prompt panel (`ActionPromptSidebar`). The sidebar is `#domoxSidebar`.
 - **The brand row carries a collapse / expand toggle, and the collapsed state is pure CSS.** The
@@ -361,7 +377,8 @@ top navbar is left), the container offset, that the sub-menu **pops out as a rea
 popup over the page in BOTH sidebar states — wide and collapsed** (wide enough for one-line labels,
 flush to the sidebar's/rail's edge, hanging off its own row, on-screen), **that both upward-opening menus
 — the user menu (rule 4a) and the primary menu's last row, Prototyping (rule 4b) — land their bottom edge
-on their own row's and keep their last line inside the viewport**, and that the
+on their own row's and keep their last line inside the viewport**, that the fixed page footer's left edge
+lands on the sidebar's/rail's right edge and its box does not intersect the sidebar's, and that the
 offset
 vanishes with the sidebar. It also drives the **collapse toggle** end to end — ticking the checkbox and
 re-measuring, which is exactly what a user's click does — asserting the toggle's placement at the brand
