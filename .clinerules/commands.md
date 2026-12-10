@@ -220,6 +220,12 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   **and** the menu slugs the fixture carries against the `top-menu-<Slug>` rules in `domox.css` — a rule
   keyed on a slug the app never emits is a dead rule that styles nothing; see the `slug` row in
   `memory-bank/technical/GLOSSARY.md`).
+- **The brand assets — the sign-in backdrop, the logo, and how each is regenerated** →
+  `.clinerules/memory-bank/technical/BRANDING.md`. The backdrop is *derived*, not a stock file: one
+  ImageMagick command from a source photo in the repo root's `images/`, verified **byte-for-byte**; the
+  logo must be rasterised with **Inkscape** (ImageMagick's own renderer drops the alpha), and that snap
+  build cannot write `/tmp`; and it records the 2026-12-10 edit that put the logo over the side wall's
+  "Toiletten" — with the gable-end one still untouched.
 
 - **Overriding a config value for a verification boot** → a **non-empty** `--key=value` works; an
   **empty** one does NOT (`--domox.rdf.endpoint-url=` leaves the `application.yml` value in place —
