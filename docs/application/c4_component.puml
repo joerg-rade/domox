@@ -1,0 +1,147 @@
+@startuml
+' =============================================================================
+'  C4 model — Level 3: Component
+'
+'  Zooms into the "SpringBoot Web Application" container of c4_container.puml and
+'  shows the components inside it, grouped by the hexagonal layer they belong to:
+'
+'     domox-webapp   the application layer  (Causeway UI · MCP tool server)
+'     domox-domain   the core              (ingestion · rules · review · model)
+'     domox-adapter  the infrastructure    (Nlp / Diagram / Layout / Rdf adapters)
+'
+'  Two actors enter the application: the Domain Designer through the Causeway UI and an
+'  Agent through the MCP tool server.
+'
+'  Dependencies point inward.  Each adapter implements exactly one domain port: the
+'  port is drawn on the adapter (the «NlpPort» stereotype) and every call to it is an
+'  edge labelled with the port name — so the diagram shows *which* port a caller
+'  reaches for, without a separate "Ports" node.  External systems match the
+'  ones named in c4_container.puml; `sfdp` is deliberately *not* one of them (see the
+'  Layout Adapter) because it is a local child process, not a service.
+' =============================================================================
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+' Edge routing — orthogonal (`splines=ortho`): every relation is drawn with right-angle
+' segments instead of a straight diagonal.
+'
+' Every edge label is broken one word per line (`\n`), so a label is ~one word wide
+' instead of one line wide — a long one like "persists corpus, rule matches, candidates
+' and the model" then costs height, not width, and the columns can sit closer together.
+'
+' Ortho routing reserves *no* space for edge labels, so `nodesep`/`ranksep` are the only
+' knobs that keep a label off the boxes beside it.  With the labels stacked, a label is
+' taller than it is wide: `ranksep` carries the clearance between ranks (a stacked label
+' overflowing the gap above or below a box) and `nodesep` the clearance between columns
+' (a single word too close to the box beside it).  If you regenerate this diagram and a
+' label sits on a box, raise whichever of the two matches the direction it overlaps.
+skinparam linetype ortho
+skinparam nodesep 130
+skinparam ranksep 155
+
+' Layout recipe — default top-down.  Two `together { }` rows carry the picture:
+'   • row 1  the domain pipeline, Corpus Ingestion → TDR Rule Engine → Candidate
+'            Review Workflow → Model Synthesis, reading left to right.  Its members
+'            are joined by `Rel_R`, a flat same-rank edge — that is what puts them
+'            on one row; a plain `Rel` chain would stack them down the page.
+'   • row 2  the four port adapters, along the bottom of the container.
+' `spacer` is an invisible element in the adapter row.  dot orders a rank to line it
+' up with the rank below, so without the hidden `rules -[hidden]-> spacer` edge it
+' puts the pipeline in *adapter* order (ingest · candidates · model · rules) instead
+' of pipeline order.  `hide spacer` below keeps it off the drawing.
+
+title Component Diagram — DoMoX (Spring Boot Web Application)
+
+' The adapters are the hexagonal boundary — one domain port each.  Styled to stand out.
+AddElementTag("port", $bgColor="#F0EBFB", $borderColor="#7C5CD1", $fontColor="#3D3630", $legendText="implements a domain port")
+
+Person(designer, "Domain Designer", "Uploads requirement documents, reviews the extracted candidates and inspects the generated model")
+Person_Ext(agent, "Agent", "An autonomous AI agent — an MCP client that drives the review pipeline through the MCP tool server")
+
+' -----------------------------------------------------------------------------
+'  External containers / systems — everything outside the application boundary
+' -----------------------------------------------------------------------------
+Container_Ext(corenlp, "Stanford CoreNLP", "Docker container", "Tokenizes sentences, tags parts of speech and parses Universal Dependencies over REST")
+Container_Ext(kroki, "Kroki", "Docker container", "Renders PlantUML / Graphviz diagram source into images over HTTP")
+ContainerDb(db, "PostgreSQL", "RDBMS", "Persists corpora, sentences, typed dependencies, rule matches, candidates and the domain model")
+System_Ext(fuseki, "Fuseki", "RDF triplestore", "Reference vocabularies queried over SPARQL to ground candidate terms")
+System_Ext(git, "Git", "SCM", "Receives the generated entity classes and interfaces")
+
+Container_Boundary(webapp, "Spring Boot Web Application") {
+
+    ' -------- domox-webapp : application layer --------
+    Component(ui, "Causeway UI", "Apache Causeway · Wicket", "Generated CRUD pages, view models, layouts and the D3 diagram panels the designer works in")
+    Component(mcp, "MCP Tool Server", "Spring AI MCP", "Exposes the review, sub-domain, ontology, DDD and skill tools that drive the review pipeline")
+
+    ' -------- domox-domain : core --------
+    ' The four pipeline services are grouped so PlantUML keeps them on one row.
+    together {
+    Component(ingest, "Corpus Ingestion", "Domain service", "Imports a document, requests an NLP analysis through the port and persists sentences with their typed dependencies")
+    Component(rules, "TDR Rule Engine", "RuleBook · TDR1–TDR45", "Typed-dependency pattern matchers; each firing records a RuleMatch that traces back to its sentence")
+    Component(candidates, "Candidate Review Workflow", "Domain service", "Turns rule matches into CRC candidates and drives the human/agent review that accepts or rejects them")
+    Component(model, "Model Synthesis", "Domain service", "Assembles reviewed candidates into the UML domain model and runs the model-consistency checks")
+    }
+
+    ' -------- domox-adapter : the port implementations (the hexagonal boundary) --------
+    ' Grouped so every adapter lines up on one row at the bottom of the container.
+    ' `spacer` is the invisible placeholder described in the layout recipe above.
+    together {
+    Component(nlpAdapter, "CoreNLP Adapter", "«NlpPort»", "Maps the CoreNLP REST response onto the domain Sentence / TypedDependency objects", $tags="port")
+    Component(spacer, " ", " ", " ")
+    Component(krokiAdapter, "Kroki Adapter", "«DiagramPort»", "Sends PlantUML source to Kroki and returns the rendered diagram", $tags="port")
+    Component(layoutAdapter, "Layout Adapter", "«LayoutPort»", "Runs the local Graphviz sfdp binary as a child process (no service) to lay out an assembled diagram", $tags="port")
+    Component(rdfAdapter, "RDF Adapter", "«RdfPort»", "Apache Jena: loads RDF/OWL and runs SPARQL, returning domain-safe RdfGraphTO", $tags="port")
+    }
+}
+
+' -----------------------------------------------------------------------------
+'  Relationships
+' -----------------------------------------------------------------------------
+Rel(designer, ui, "uploads\nrequirements,\nreviews\ncandidates", "HTTPS")
+' The Agent is the MCP tool server's direct user — drawn as a top-level actor above it.
+Rel_D(agent, mcp, "drives\nthe\nreview\npipeline", "MCP")
+
+' The domain core reads left to right: ingestion → rules → review → model.
+' Declared before the other edges so this chain drives the pipeline row's order.
+Rel_R(ingest, rules, "runs\nevery\nrule\nper\nsentence")
+Rel_R(rules, candidates, "produces\nRuleMatches")
+Rel_R(candidates, model, "approved\ncandidates")
+rules -[hidden]-> spacer
+
+Rel(ui, ingest, "imports\na\ndocument")
+Rel(ui, candidates, "reviews\ncandidates")
+Rel(ui, model, "inspects\nthe\nmodel")
+
+Rel(mcp, candidates, "review\ntools")
+Rel(mcp, model, "authoring\ntools")
+
+' --- every call to a port is an edge labelled with the port the caller reaches for ---
+Rel(ingest, nlpAdapter, "analyses\ntext", "NlpPort")
+Rel(candidates, krokiAdapter, "renders\ncandidate\ndiagrams", "DiagramPort")
+Rel(model, layoutAdapter, "lays\nout\nthe\nclass\ndiagram", "LayoutPort")
+
+' --- the adapters reach the external systems; the Layout Adapter has none (local process) ---
+Rel(nlpAdapter, corenlp, "annotate", "REST")
+Rel(krokiAdapter, kroki, "render\nPlantUML", "HTTP")
+
+' The RDF Adapter is the one port no pipeline service reaches for — its two callers
+' are the MCP ontology tools (grounding a candidate term through OntologyTerms) and
+' the Causeway UI's ontology-diagram pages (through OntologyDiagrams).
+Rel(ui, rdfAdapter, "renders\nontology\ndiagrams", "RdfPort")
+Rel(mcp, rdfAdapter, "grounds\ncandidate\nterms", "RdfPort")
+Rel(rdfAdapter, fuseki, "SPARQL\nquery", "HTTP")
+
+' Every pipeline service writes its own state to the same store.  The four edges are
+' folded into one for legibility: the line leaves the pipeline row at its right end
+' (Model Synthesis, nearest the database) and the three `-[hidden]->` edges below keep
+' the other three anchored to `db` for the layout, without drawing a line each.
+Rel(model, db, "persists\ncorpus,\nrule\nmatches,\ncandidates\nand\nthe\nmodel", "JPA")
+ingest     -[hidden]-> db
+rules      -[hidden]-> db
+candidates -[hidden]-> db
+
+Rel(model, git, "commits\ngenerated\ncode", "git")
+
+hide spacer
+
+SHOW_FLOATING_LEGEND()
+@enduml
