@@ -1,5 +1,8 @@
 @startuml
-!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+' The C4 include is PINNED to a tag, never `master` — see the note in c4_component.puml.  The three
+' `<…>` includes below are Kroki's BUNDLED stdlib, which has no URL to pin (it moves with the Kroki
+' image), so this file is only reproducible at a given Kroki version.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.14.0/C4_Container.puml
 !include <logos/openshift>
 !include <tupadr3/font-awesome/home>
 !include <tupadr3/font-awesome/cloud>

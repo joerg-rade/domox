@@ -19,7 +19,11 @@
 '  ones named in c4_container.puml; `sfdp` is deliberately *not* one of them (see the
 '  Layout Adapter) because it is a local child process, not a service.
 ' =============================================================================
-!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+' The include is PINNED to a tag, never `master`: an unpinned remote include makes the committed .png
+' non-reproducible, because an upstream change re-lays-out a diagram whose own source did not change.
+' (Verified: c4_container.puml, untouched since 2026-08-10, rendered 1004x638 in August and 1102x576 in
+' December from byte-identical source.)  See docs/application/README.md.
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.14.0/C4_Component.puml
 
 ' Edge routing — orthogonal (`splines=ortho`): every relation is drawn with right-angle
 ' segments instead of a straight diagonal.
@@ -62,15 +66,15 @@ Person_Ext(agent, "Agent", "An autonomous AI agent — an MCP client that drives
 ' -----------------------------------------------------------------------------
 Container_Ext(corenlp, "Stanford CoreNLP", "Docker container", "Tokenizes sentences, tags parts of speech and parses Universal Dependencies over REST")
 Container_Ext(kroki, "Kroki", "Docker container", "Renders PlantUML / Graphviz diagram source into images over HTTP")
-ContainerDb(db, "PostgreSQL", "RDBMS", "Persists corpora, sentences, typed dependencies, rule matches, candidates and the domain model")
-System_Ext(fuseki, "Fuseki", "RDF triplestore", "Reference vocabularies queried over SPARQL to ground candidate terms")
-System_Ext(git, "Git", "SCM", "Receives the generated entity classes and interfaces")
+ContainerDb(db, "PostgreSQL", "RDBMS\nDocker container", "Persists corpora, sentences, typed dependencies, rule matches, candidates and the domain model")
+Container_Ext(fuseki, "Fuseki", "Docker container", "RDF triplestore: reference vocabularies queried over SPARQL to ground candidate terms")
+System_Ext(git, "Git", "SCM: receives the generated entity classes and interfaces")
 
 Container_Boundary(webapp, "Spring Boot Web Application") {
 
     ' -------- domox-webapp : application layer --------
     Component(ui, "Causeway UI", "Apache Causeway · Wicket", "Generated CRUD pages, view models, layouts and the D3 diagram panels the designer works in")
-    Component(mcp, "MCP Tool Server", "Spring AI MCP", "Exposes the review, sub-domain, ontology, DDD and skill tools that drive the review pipeline")
+    Component(mcp, "MCP Tool Server", "Spring AI MCP", "Exposes the \n* review, \n* sub-domain, \n* ontology, \n* DDD and \n* other skills /tools \nthat drive the review pipeline")
 
     ' -------- domox-domain : core --------
     ' The four pipeline services are grouped so PlantUML keeps them on one row.
@@ -117,29 +121,20 @@ Rel(mcp, model, "authoring\ntools")
 ' --- every call to a port is an edge labelled with the port the caller reaches for ---
 Rel(ingest, nlpAdapter, "analyses\ntext", "NlpPort")
 Rel(candidates, krokiAdapter, "renders\ncandidate\ndiagrams", "DiagramPort")
-Rel(model, layoutAdapter, "lays\nout\nthe\nclass\ndiagram", "LayoutPort")
+Rel(ui, layoutAdapter, "lays\nout\nthe\nclass\ndiagram", "LayoutPort")
 
 ' --- the adapters reach the external systems; the Layout Adapter has none (local process) ---
 Rel(nlpAdapter, corenlp, "annotate", "REST")
 Rel(krokiAdapter, kroki, "render\nPlantUML", "HTTP")
 
-' The RDF Adapter is the one port no pipeline service reaches for — its two callers
-' are the MCP ontology tools (grounding a candidate term through OntologyTerms) and
-' the Causeway UI's ontology-diagram pages (through OntologyDiagrams).
+' The RDF Adapter is not reached by a pipeline service — its two callers are the MCP
+' ontology tools (grounding a candidate term through OntologyTerms) and the Causeway
+' UI's ontology-diagram pages (through OntologyDiagrams).
 Rel(ui, rdfAdapter, "renders\nontology\ndiagrams", "RdfPort")
 Rel(mcp, rdfAdapter, "grounds\ncandidate\nterms", "RdfPort")
 Rel(rdfAdapter, fuseki, "SPARQL\nquery", "HTTP")
-
-' Every pipeline service writes its own state to the same store.  The four edges are
-' folded into one for legibility: the line leaves the pipeline row at its right end
-' (Model Synthesis, nearest the database) and the three `-[hidden]->` edges below keep
-' the other three anchored to `db` for the layout, without drawing a line each.
-Rel(model, db, "persists\ncorpus,\nrule\nmatches,\ncandidates\nand\nthe\nmodel", "JPA")
-ingest     -[hidden]-> db
-rules      -[hidden]-> db
-candidates -[hidden]-> db
-
-Rel(model, git, "commits\ngenerated\ncode", "git")
+Rel_U(webapp, db, "persists\ncorpus,\nrule\nmatches,\ncandidates\nand\nthe\nmodel", "JPA")
+Rel_R(model, git, "commits\ngenerated\ncode", "git")
 
 hide spacer
 

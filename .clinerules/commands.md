@@ -314,6 +314,10 @@ edits: the file under `memory-bank/workflows/`, and one line here.
     superseded analyses and old reference tables) — on-demand only; skim with `head` first, never a
     full read. Its `README.md` says why each file is there and what superseded it.
 
+- **PlantUML / C4 diagrams (`docs/application/*.puml` → `.png`)** → `docs/application/README.md` — the
+  Kroki endpoint, the tag-pinned `!include` and why `master` is not reproducible, the C4 level chain
+  (`c4_context` → `c4_container` → `c4_component` → `c4_code`), and the one command for render / measure /
+  check (`bash scripts/render-puml.sh … --check|--geometry`), which is also a `check.sh` step.
 - **Mutation testing (pitest)** → **one command**: `bash scripts/check-mutation.sh` (opt-in, ~2 min,
   deliberately *not* in `mvn verify` or `check.sh`; run it through `scripts/run-bg.sh`). **Reading** the
   report (`pitest-floors.py --table` / `--detail <Class>`), the exit codes, the plugin/heap traps, what a
@@ -321,11 +325,12 @@ edits: the file under `memory-bank/workflows/`, and one line here.
   baseline numbers → `.clinerules/memory-bank/workflows/mutation-testing.md`.
 
 
-Quick checks after a change: run `bash scripts/check.sh` — all 17 steps (schema drift, archetype consistency,
+Quick checks after a change: run `bash scripts/check.sh` — all 18 steps (schema drift, archetype consistency,
 layout XML, script syntax, unused Java imports, port wiring, dependency alignment, mermaid styling, class-icon
 glyphs, doc drift, sidebar fixture, step-count agreement, enforcer rules by
 execution id (`@enforce-constraints` — a bare `mvn enforcer:enforce` checks nothing), unit tests, five
-headless-browser renders, a webjar probe against the running app, and the metamodel guardrail). The five
+headless-browser renders, PlantUML diagram renders, a webjar probe against the running app, and the metamodel
+guardrail). The five
 renders are ONE step (they share a requirement — node plus a Chromium binary — and fail the same way). That
 is what
 CI runs in `.github/workflows/ci.yml` plus three local-only steps (schema drift, archetype consistency, doc
@@ -336,7 +341,8 @@ consistency, layout
 XML, .mjs/.py syntax, Java imports, port wiring, dependency alignment, mermaid styling, class-icon glyphs, doc drift, sidebar fixture, step-count agreement), which is
 what the pre-commit hook runs. The step total is derived from the script's own `step "…"` calls, so adding a
 step is one edit — this sentence's count is the only prose to update. Only **one** step talks to a running
-app (the webjar probe on :8080); the five renders are **offline fixtures** — they load `domox.css`, the
+app (the webjar probe on :8080), and **one** needs the Kroki container (the PlantUML render — see
+`docs/application/README.md`); the five browser renders are **offline fixtures** — they load `domox.css`, the
 renderer `.mjs` and the webjars straight out of the source tree — so a stale *build* cannot pass them, but a
 stale **jar** in `~/.m2` can (the D3 extension's `D3Panel.css` is unpacked from it), so run `mvn -q validate`
 once after a dependency change. And skip `--units` if a full run is coming anyway — it repeats steps 1–14.

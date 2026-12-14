@@ -3,8 +3,8 @@
 # DoMoX fast-check bundle (local guardrail).
 #
 # Usage:
-#   bash scripts/check.sh            # all 17 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + sidebar fixture + step-count agreement + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + webjar + metamodel guardrail
-#   bash scripts/check.sh --units    # steps 1–14: everything except the five headless-browser renders, the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
+#   bash scripts/check.sh            # all 18 steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + sidebar fixture + step-count agreement + enforcer rules + unit tests + five headless-browser renders (UI/sidebar/UML/ontology/standalone-value) + PlantUML diagram renders + webjar + metamodel guardrail
+#   bash scripts/check.sh --units    # steps 1–14: everything except the five headless-browser renders, the PlantUML render (needs the Kroki container), the webjar probe (needs a running app) and the Testcontainers boot — the iteration gate
 #   bash scripts/check.sh --quick    # the twelve instant, Maven-free steps: schema drift + archetype consistency + layout XML + script syntax + Java imports + port wiring + dep alignment + mermaid styling + class-icon glyphs + doc drift + sidebar fixture + step-count agreement (what the pre-commit hook runs)
 #
 # This mirrors what CI runs (.github/workflows/ci.yml) but exploits the local dev DB where the
@@ -441,6 +441,30 @@ if SVOUT=$(bash scripts/verify-standalone-value-render.sh 2>&1); then
 else
   printf '%s\n' "$SVOUT" | sed 's/^/    /'
   bad "standalone value render check failed"
+fi
+
+# --- PlantUML diagrams (a committed .png that no longer matches its source) -------------------------
+# The `.puml` sources under docs/application/ are rendered to PNG by hand, so a source edit with no
+# re-render is invisible: git shows the .puml changed and the .png unchanged, and nothing fails — c4_code.png
+# sat about two and a half months behind its source that way, and the C4 component diagram was left stale
+# by the very edit that produced it.  Renders every committed pair through the project's Kroki and
+# byte-compares; Kroki's PlantUML render is deterministic (verified: two renders of one source are
+# byte-identical), so the failure names the pair and says which of the two causes it is — the canvas moved
+# (the source changed) or only the pixels did (a Kroki image upgrade, where the remedy is to re-render and
+# review the image).  Skips cleanly when the Kroki container is not up, like the browser step above.
+step "PlantUML diagrams (every committed .png matches its .puml)"
+if PUMLOUT=$(bash scripts/render-puml.sh docs/application --check 2>&1); then
+  printf '%s\n' "$PUMLOUT" | sed 's/^/    /'
+  if printf '%s' "$PUMLOUT" | grep -q 'SKIP:'; then
+    skip "not runnable here (Kroki not reachable — see above)"
+  elif printf '%s' "$PUMLOUT" | grep -q '\[WARN\]'; then
+    skip "a pair could not be judged (non-deterministic render — see the WARN above)"
+  else
+    ok "every committed .puml/.png pair is up to date"
+  fi
+else
+  printf '%s\n' "$PUMLOUT" | sed 's/^/    /'
+  bad "a committed diagram .png is stale (re-render: bash scripts/render-puml.sh docs/application)"
 fi
 
 # --- Webjar resource check (dev-instance guardrail) ---------------------------------

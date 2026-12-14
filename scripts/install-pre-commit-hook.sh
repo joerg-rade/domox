@@ -10,7 +10,7 @@
 # match the header panel's markup) and the step-count agreement check (check.sh's derived total vs the prose
 # that caches it).  The full guardrail (unit tests + UI/UML/ontology render + webjar + metamodel veto)
 # runs in CI (.github/workflows/ci.yml) and on demand:
-#   bash scripts/check.sh            # full check (all 17 steps, ~4 min)
+#   bash scripts/check.sh            # full check (all 18 steps, ~4 min)
 #   bash scripts/check.sh --units    # steps 1–14: the iteration gate — no browser, instance or container
 #   bash scripts/check.sh --quick    # the twelve instant steps (what the hook runs)
 
